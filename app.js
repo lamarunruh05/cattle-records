@@ -13,7 +13,7 @@ window.addEventListener("appinstalled",()=>{deferredInstallPrompt=null;});
 
 function uid(){return 'id-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)}
 const STORAGE_KEY="cattleRecordsPrototypeV2";
-const API_BASE="https://cattle-records-api.lamarunruh0.workers.dev";
+const API_BASE="https://cattle-records-api.greenbridge.workers.dev";
 const initialData={
   farmName:"Fazenda Monte Alegre",currentUser:"",
   cows:[
