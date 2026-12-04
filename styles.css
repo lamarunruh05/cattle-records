@@ -1175,7 +1175,7 @@ button:disabled{opacity:.65;cursor:default}
 .auth-loading-dots span:nth-child(2){animation-delay:.16s}
 .auth-loading-dots span:nth-child(3){animation-delay:.32s}
 @keyframes authDot{0%,80%,100%{transform:scale(.72);opacity:.25}40%{transform:scale(1);opacity:.75}}
-@media (display-mode:standalone){body{overscroll-behavior-y:none}}
+@media (display-mode:standalone){html{overscroll-behavior-y:none}}
 
 
 /* V45 — fixed one-screen PWA home dashboard */
@@ -1478,7 +1478,7 @@ body.home-layout .home-ranch-scene::before{
 
 
 /* V67 — keep the home dashboard locked to the viewport center */
-html,body{max-width:100%;overflow-x:hidden}
+html,body{max-width:100%;overflow-x:clip}
 body.home-layout #app{display:flex;justify-content:center}
 body.home-layout .home-screen{left:auto;right:auto;margin:0;width:100%;max-width:760px;transform:none}
 body.home-layout .home-actions,body.home-layout .home-summary,body.home-layout .topbar{width:100%;min-width:0}
@@ -1596,3 +1596,20 @@ body.home-layout .home-screen .home-card-row .chat-preview-date{margin:0;font-si
   body.home-layout .home-screen .home-card-title{font-size:.98rem}
   body.home-layout .home-screen .home-card-sub{-webkit-line-clamp:1;min-height:1.3em}
 }
+
+/* V72 — scrolling fixes
+   1) html/body use overflow-x:clip (not hidden). With "hidden", the body
+      became its own scroll box, and in the installed app (which turns off
+      pull-to-refresh) a one-finger swipe could not reach the page, so long
+      pages like the Herd Scorecard only scrolled with two fingers.
+   2) The herd scorecard table scrolls by itself (up/down and sideways) with
+      the header row and Year column kept in view. When it reaches its end,
+      the swipe carries on to the page. */
+.herd-table-wrap{
+  max-height:min(62vh,560px);
+  max-height:min(62dvh,560px);
+  overflow:auto;
+  overscroll-behavior:auto;
+}
+.herd-score-table thead th{position:sticky;top:0;z-index:2}
+.herd-score-table thead th:first-child{left:0;z-index:3}
