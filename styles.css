@@ -1520,3 +1520,79 @@ body.home-layout .home-card{max-width:100%;min-width:0}
 .pasture-include small{display:block;margin-top:2px;color:var(--muted);font-weight:600;font-size:.74rem}
 .pasture-calf-row.excluded{opacity:.55}
 .pasture-edit-check{margin:0;font-size:.82rem;min-height:1.2em}
+
+/* V71 — home cards in a 2×2 grid so the ranch picture has room again
+   now that there are four cards (Cattle, Farm Chat, Lists, Pasture Notes). */
+body.home-layout .home-screen .home-actions{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+body.home-layout .home-screen .home-card{
+  min-height:0;
+  padding:12px 12px 13px;
+  border-radius:20px;
+}
+body.home-layout .home-screen .home-card-row{
+  display:grid;
+  grid-template-columns:auto 1fr;
+  grid-template-areas:"icon chev" "copy copy";
+  align-items:start;
+  gap:8px 6px;
+}
+body.home-layout .home-screen .home-card-icon{
+  grid-area:icon;
+  width:40px;
+  height:40px;
+  border-radius:13px;
+  font-size:1.2rem;
+}
+body.home-layout .home-screen .chevron{
+  grid-area:chev;
+  justify-self:end;
+  align-self:center;
+}
+body.home-layout .home-screen .home-card-copy{
+  grid-area:copy;
+  min-width:0;
+}
+body.home-layout .home-screen .home-card-title{
+  font-size:1.05rem;
+  line-height:1.15;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+body.home-layout .home-screen .home-card-sub{
+  margin-top:3px;
+  font-size:.74rem;
+  line-height:1.3;
+  white-space:normal;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+  min-height:2.6em;
+}
+@media(min-width:600px){
+  body.home-layout .home-screen .home-card{padding:16px 16px 17px}
+  body.home-layout .home-screen .home-card-icon{width:48px;height:48px}
+  body.home-layout .home-screen .home-card-title{font-size:1.22rem}
+  body.home-layout .home-screen .home-card-sub{font-size:.86rem}
+}
+body.home-layout .home-screen .home-card-row > :last-child:not(.home-card-copy){
+  grid-area:chev;
+  justify-self:end;
+  align-self:center;
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+body.home-layout .home-screen .home-card-row .chat-preview-date{margin:0;font-size:.68rem}
+@media(max-height:700px){
+  body.home-layout .home-screen .home-actions{gap:8px}
+  body.home-layout .home-screen .home-card{padding:9px 11px 10px}
+  body.home-layout .home-screen .home-card-row{gap:5px 6px}
+  body.home-layout .home-screen .home-card-icon{width:34px;height:34px;font-size:1.05rem}
+  body.home-layout .home-screen .home-card-title{font-size:.98rem}
+  body.home-layout .home-screen .home-card-sub{-webkit-line-clamp:1;min-height:1.3em}
+}
