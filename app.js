@@ -141,12 +141,48 @@ async function syncCowsFromNeon({rerender=true}={}){
   })();
   return cattleSyncInFlight;
 }
+// Stay signed in: after a normal sign-in the server gives this phone a device
+// login token. While it is here the app uses it instead of the Neon Auth
+// session, which can run out after some days without using the app.
+const DEVICE_LOGIN_KEY="cattleRecordsDeviceLogin";
+let deviceLoginRequest=null;
+function getDeviceLogin(){
+  try{
+    const d=JSON.parse(localStorage.getItem(DEVICE_LOGIN_KEY)||"null");
+    return d&&typeof d.token==="string"&&d.userId?d:null;
+  }catch{return null}
+}
+function clearDeviceLogin(){try{localStorage.removeItem(DEVICE_LOGIN_KEY)}catch{}}
+function deviceSession(d){return{user:{id:d.userId,name:d.name||"",email:d.email||""},session:{token:null},device:true}}
+function ensureDeviceLogin(session){
+  if(!session?.user||session.device||deviceLoginRequest)return;
+  const existing=getDeviceLogin();
+  if(existing&&existing.userId===String(session.user.id))return;
+  deviceLoginRequest=(async()=>{
+    try{
+      const token=session?.session?.token;
+      if(!token)return;
+      const response=await fetch(`${API_BASE}/api/device-login`,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify({device_label:navigator.userAgent.slice(0,120)})});
+      const data=await response.json().catch(()=>({}));
+      if(response.ok&&data.ok&&data.token){
+        localStorage.setItem(DEVICE_LOGIN_KEY,JSON.stringify({token:data.token,userId:String(session.user.id),name:session.user.name||data.user?.name||"",email:session.user.email||data.user?.email||""}));
+      }
+    }catch(err){console.warn("Could not save stay-signed-in login",err)}
+    finally{deviceLoginRequest=null}
+  })();
+}
 async function getAuthSession(){
+  const device=getDeviceLogin();
+  if(device)return deviceSession(device);
   let result;
   try{result=await authClient.getSession();}
   catch(err){throw new Error(`SESSION CHECK failed: ${err?.message||err}`);}
   if(result?.error)throw new Error(`SESSION CHECK failed: ${result.error.message||"Could not read authentication session"}`);
   return result?.data||null;
+}
+function authHeaderFor(session,token){
+  if(session?.device){const d=getDeviceLogin();if(d)return `Device ${d.token}`}
+  return `Bearer ${token}`;
 }
 async function getAuthToken(session=null){
   // Neon Auth injects the signed JWT into data.session.token on getSession().
@@ -156,6 +192,7 @@ async function getAuthToken(session=null){
     try{current=await getAuthSession();}
     catch(err){throw new Error(`JWT SESSION READ failed: ${err?.message||err}`);}
   }
+  if(current?.device)return "device";
   const token=current?.session?.token;
   if(!(typeof token==="string"&&token.trim())){
     throw new Error("JWT SESSION TOKEN missing: signed-in session has no session.token.");
@@ -176,12 +213,17 @@ async function apiFetch(path,options={}){
   let token=await getAuthToken(session);
   const makeRequest=async authToken=>{
     const headers=new Headers(options.headers||{});
-    headers.set("Authorization",`Bearer ${authToken}`);
+    headers.set("Authorization",authHeaderFor(session,authToken));
     if(!headers.has("Accept"))headers.set("Accept","application/json");
     return fetch(`${API_BASE}${path}`,{...options,headers});
   };
 
   let response=await makeRequest(token);
+  if(response.status===401&&session?.device){
+    // This phone's stay-signed-in login was removed (logged out elsewhere or
+    // removed from the farm). Fall back to the normal sign-in session.
+    clearDeviceLogin();
+  }
   if(response.status===401){
     // The token may have expired between loading the app and this request.
     // Re-read/refresh the session and retry once automatically.
@@ -461,16 +503,23 @@ function authDisplayName(session){
   return String(session?.user?.name||session?.user?.email||"").trim();
 }
 async function testWorkerAuth(session=null){
+  if(!session)session=await getAuthSession();
   const token=await getAuthToken(session);
   if(!token)throw new Error("Neon Auth did not return a JWT for this session.");
   let response;
   try{
     response=await fetch(`${API_BASE}/auth-test`,{
-      headers:{Accept:"application/json",Authorization:`Bearer ${token}`},
+      headers:{Accept:"application/json",Authorization:authHeaderFor(session,token)},
       cache:"no-store"
     });
   }catch(err){throw new Error(`WORKER /auth-test failed to connect: ${err?.message||err}`);}
   const data=await response.json().catch(()=>({}));
+  if(response.status===401&&session?.device){
+    clearDeviceLogin();
+    const err=new Error("This phone was signed out. Please sign in again.");
+    err.deviceRevoked=true;
+    throw err;
+  }
   if(!response.ok||!data.ok)throw new Error(`WORKER /auth-test returned HTTP ${response.status}: ${data.error||data.message||"No error message"}`);
   return data;
 }
@@ -486,7 +535,7 @@ async function loadInviteInfo(token){
 }
 function renderInviteError(message){
   usePage(`<main class="screen auth-screen"><section class="auth-card invite-card"><p class="eyebrow">Cattle Records</p><h1>Invitation unavailable</h1><p class="auth-error">${esc(message||"This invitation could not be opened.")}</p><button class="primary invite-full-btn" id="inviteGoLogin" type="button">Go to sign in</button></section></main>`);
-  document.getElementById("inviteGoLogin").onclick=async()=>{try{await authClient.signOut()}catch{}authSession=null;clearInviteFromUrl();view.page="login";render()};
+  document.getElementById("inviteGoLogin").onclick=async()=>{try{clearDeviceLogin();await authClient.signOut()}catch{}authSession=null;clearInviteFromUrl();view.page="login";render()};
 }
 async function cancelInviteFlow(){
   clearInviteFromUrl();
@@ -501,7 +550,7 @@ async function cancelInviteFlow(){
         return;
       }
     }catch(err){console.warn("Could not verify farm access while cancelling invite",err)}
-    try{await authClient.signOut()}catch{}
+    try{clearDeviceLogin();await authClient.signOut()}catch{}
   }
   authSession=null;
   state.currentUser="";
@@ -624,7 +673,13 @@ async function bootstrapAuth(){
 
   renderAuthLoading();
   try{
-    const session=await getAuthSession();
+    let session=await getAuthSession();
+    if(session?.device){
+      // Check the stay-signed-in login still works; if it was removed, fall
+      // back to the normal sign-in session (or the login page).
+      try{await testWorkerAuth(session)}
+      catch(err){if(err.deviceRevoked)session=await getAuthSession();else throw err}
+    }
     if(!session?.user){
       state.currentUser="";
       saveState();
@@ -635,7 +690,7 @@ async function bootstrapAuth(){
     await testWorkerAuth(session);
     authSession=session;
     if(!(await verifyFarmAccess())){
-      try{await authClient.signOut()}catch{}
+      try{clearDeviceLogin();await authClient.signOut()}catch{}
       authSession=null;
       throw new Error("This account does not have access to a farm. Open a valid farm invitation link to join.");
     }
@@ -770,7 +825,7 @@ function renderLogin(errorMessage=""){
       }catch(err){
         throw new Error(`WORKER AUTH TEST FAILED: ${err?.message||"Unknown error"}`);
       }
-      history.replaceState({},"",window.location.pathname+window.location.hash);authSession=session;if(!(await verifyFarmAccess())){try{await authClient.signOut()}catch{}authSession=null;throw new Error("This account does not have access to a farm. Use a farm invitation link to join.")}adoptLocalDataFor(session);state.currentUser=authDisplayName(session);saveState();await probeAdminAccess();view.page="home";render();syncCowsFromNeon();syncMessagesFromNeon({rerender:false});
+      history.replaceState({},"",window.location.pathname+window.location.hash);authSession=session;if(!(await verifyFarmAccess())){try{clearDeviceLogin();await authClient.signOut()}catch{}authSession=null;throw new Error("This account does not have access to a farm. Use a farm invitation link to join.")}adoptLocalDataFor(session);state.currentUser=authDisplayName(session);saveState();await probeAdminAccess();view.page="home";render();syncCowsFromNeon();syncMessagesFromNeon({rerender:false});
     }catch(err){console.error("Email sign in failed",err);renderLogin(err.message||"Could not sign in");}
   };
 }
@@ -2363,7 +2418,7 @@ async function getPushRegistration(){
   if(!pushNotificationsSupported())throw new Error("Push notifications are not supported on this device/browser.");
   let registration=await navigator.serviceWorker.getRegistration();
   if(!registration){
-    registration=await navigator.serviceWorker.register("./service-worker.js?v=69",{updateViaCache:"none"});
+    registration=await navigator.serviceWorker.register("./service-worker.js?v=70",{updateViaCache:"none"});
   }
   if(!registration.active){
     const timeout=new Promise((_,reject)=>setTimeout(()=>reject(new Error("The app service worker is still starting. Close and reopen Cattle Records, then try again.")),8000));
@@ -2490,7 +2545,7 @@ async function installPwa(){
 function registerServiceWorker(){
   if(!("serviceWorker" in navigator))return;
   window.addEventListener("load",()=>{
-    navigator.serviceWorker.register("./service-worker.js?v=69",{updateViaCache:"none"}).then(reg=>reg.update().catch(()=>null)).catch(err=>console.error("Service worker registration failed",err));
+    navigator.serviceWorker.register("./service-worker.js?v=70",{updateViaCache:"none"}).then(reg=>reg.update().catch(()=>null)).catch(err=>console.error("Service worker registration failed",err));
   });
 }
 registerServiceWorker();
@@ -3045,6 +3100,7 @@ function adoptLocalDataFor(session){
   if(state.userId&&id&&state.userId!==id)resetLocalFarmData();
   if(id)state.userId=id;
   offlineMode=false;
+  ensureDeviceLogin(session);
 }
 async function resumeAfterOffline(){
   if(!offlineMode)return;
@@ -3137,7 +3193,7 @@ function showFarmMenu(){
     document.getElementById("farmProfile").onclick=showFarmProfile;
     document.getElementById("notificationsSettings").onclick=async()=>{closeModal();await showNotificationSettingsModal()};
     const installBtn=document.getElementById("installApp");if(installBtn)installBtn.onclick=async()=>{closeModal();await installPwa()};
-    document.getElementById("logout").onclick=async()=>{const btn=document.getElementById("logout");const waiting=(state.pastureQueue||[]).length;if(waiting&&!(await flushPastureQueue())&&!confirm(`${waiting} pasture note change${waiting===1?" has not":"s have not"} synced yet and will be lost if you log out now. Log out anyway?`))return;btn.disabled=true;btn.textContent="Logging out…";try{await authClient.signOut()}catch(err){console.error("Neon Auth sign out failed",err)}authSession=null;adminAccess=null;farmMembers=[];farmInvites=[];resetLocalFarmData();closeModal();view.page="login";render()};
+    document.getElementById("logout").onclick=async()=>{const btn=document.getElementById("logout");const waiting=(state.pastureQueue||[]).length;if(waiting&&!(await flushPastureQueue())&&!confirm(`${waiting} pasture note change${waiting===1?" has not":"s have not"} synced yet and will be lost if you log out now. Log out anyway?`))return;btn.disabled=true;btn.textContent="Logging out…";if(getDeviceLogin()){try{await apiFetch("/api/device-login",{method:"DELETE"})}catch(err){console.warn("Could not remove stay-signed-in login",err)}}try{clearDeviceLogin();await authClient.signOut()}catch(err){console.error("Neon Auth sign out failed",err)}authSession=null;adminAccess=null;farmMembers=[];farmInvites=[];resetLocalFarmData();closeModal();view.page="login";render()};
   });
 }
 function showFarmProfile(){openModal(`<form class="modal-card" id="farmProfileForm"><p class="eyebrow">Settings</p><h2>Farm profile</h2><div class="stack"><label><span>Farm name</span><input id="farmNameInput" maxlength="100" value="${attr(state.farmName||"")}"></label></div><div class="modal-actions"><button type="button" class="soft" id="cancelFarm">Cancel</button><button type="submit" class="primary">Save</button></div></form>`,()=>{document.getElementById("cancelFarm").onclick=closeModal;document.getElementById("farmProfileForm").onsubmit=e=>{e.preventDefault();state.farmName=document.getElementById("farmNameInput").value.trim()||"Cattle Records";saveState();closeModal();render()}})}

@@ -1,8 +1,8 @@
-const CACHE_NAME="cattle-records-shell-v69";
+const CACHE_NAME="cattle-records-shell-v70";
 const SHELL=[
   "./index.html",
-  "./styles.css?v=69",
-  "./app.js?v=69",
+  "./styles.css?v=70",
+  "./app.js?v=70",
   "./manifest.webmanifest?v=54",
   "./ranch-scene.jpg",
   "./icon-192.png",
