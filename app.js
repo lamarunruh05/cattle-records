@@ -31,7 +31,7 @@ const initialData={
 };
 let state=loadState();
 if(!Array.isArray(state.owners))state.owners=[];
-let view={page:"login",cowId:null,ownerFilter:"",search:"",listId:null,cowReturnPage:"cattle",cowReturnListId:null,cattleScrollTop:0};
+let view={page:"login",cowId:null,ownerFilter:"",search:"",listId:null,pastureNoteId:null,cowReturnPage:"cattle",cowReturnListId:null,cattleScrollTop:0};
 let pendingPhoto=null;
 let cowLists=[];
 let cowListsLoaded=false;
@@ -545,7 +545,7 @@ function renderInviteAuth(token,info,message="",isError=false){
           renderInviteAuth(token,info,"Account created. Sign in to finish joining the farm.",false);
           return;
         }
-        authSession=session;state.currentUser=authDisplayName(session)||name;saveState();
+        authSession=session;adoptLocalDataFor(session);state.currentUser=authDisplayName(session)||name;saveState();
         await acceptFarmInvite(token,info,name);
       }catch(err){renderInviteAuth(token,info,err?.message||"Could not create account",true)}
     };
@@ -560,7 +560,7 @@ function renderInviteAuth(token,info,message="",isError=false){
         if(result?.error)throw new Error(result.error.message||"Could not sign in");
         const session=await getAuthSession();
         if(!session?.user)throw new Error("Sign in succeeded but no saved session was returned.");
-        authSession=session;state.currentUser=authDisplayName(session);saveState();
+        authSession=session;adoptLocalDataFor(session);state.currentUser=authDisplayName(session);saveState();
         renderInviteJoin(token,info);
       }catch(err){renderInviteAuth(token,info,err?.message||"Could not sign in",true)}
     };
@@ -593,7 +593,7 @@ async function bootstrapInvite(token){
     let session=null;
     try{session=await getAuthSession()}catch(err){console.warn("Invite session check failed",err)}
     if(session?.user){
-      authSession=session;state.currentUser=authDisplayName(session);saveState();
+      authSession=session;adoptLocalDataFor(session);state.currentUser=authDisplayName(session);saveState();
       renderInviteJoin(token,info);
     }else{
       authSession=null;inviteAuthMode="signup";renderInviteAuth(token,info);
@@ -639,7 +639,7 @@ async function bootstrapAuth(){
       authSession=null;
       throw new Error("This account does not have access to a farm. Open a valid farm invitation link to join.");
     }
-    state.currentUser=authDisplayName(session);
+    adoptLocalDataFor(session);state.currentUser=authDisplayName(session);
     saveState();
     await probeAdminAccess();
     view.page="home";
@@ -648,6 +648,15 @@ async function bootstrapAuth(){
     syncMessagesFromNeon({rerender:false});
   }catch(err){
     console.error("Authentication startup check failed",err);
+    if(isNetworkError(err)&&state.currentUser&&state.userId){
+      // No signal (for example, out in the pasture). Open with the records
+      // already saved on this phone and reconnect when the signal comes back.
+      offlineMode=true;
+      authSession=null;
+      view.page=openTarget==="chat"?"chat":"home";
+      render();
+      return;
+    }
     authSession=null;
     state.currentUser="";
     saveState();
@@ -688,13 +697,14 @@ function navSnapshot(){
     ownerFilter:view.ownerFilter||"",
     search:view.search||"",
     listId:view.listId||null,
+    pastureNoteId:view.pastureNoteId||null,
     cowReturnPage:view.cowReturnPage||"cattle",
     cowReturnListId:view.cowReturnListId||null,
     cattleScrollTop:Number(view.cattleScrollTop)||0
   };
 }
 function navKey(v){
-  return JSON.stringify([v?.page||"",v?.cowId||null,v?.listId||null,v?.ownerFilter||"",v?.search||""]);
+  return JSON.stringify([v?.page||"",v?.cowId||null,v?.listId||null,v?.pastureNoteId||null,v?.ownerFilter||"",v?.search||""]);
 }
 function writeCurrentNavState(){
   const stateNow=history.state||{};
@@ -730,7 +740,7 @@ window.addEventListener("popstate",event=>{
   restoringBrowserHistory=true;
   render();
 });
-function render(){syncBrowserHistory();if(view.page==="login")return renderLogin();if(view.page==="forgotPassword")return renderForgotPassword();if(view.page==="resetPassword")return renderResetPassword(new URLSearchParams(window.location.search).get("token")||"");if(view.page==="cattle")return renderCattle();if(view.page==="cow")return renderCow();if(view.page==="scorecard")return renderScorecard();if(view.page==="herdScorecard")return renderHerdScorecard();if(view.page==="worstPerformance")return renderWorstPerformance();if(view.page==="lists")return renderLists();if(view.page==="listDetail")return renderListDetail();if(view.page==="chat")return renderChat();if(view.page==="activity")return renderActivity();if(view.page==="adminUsers")return renderAdminUsers();return renderHome()}
+function render(){syncBrowserHistory();if(view.page==="login")return renderLogin();if(view.page==="forgotPassword")return renderForgotPassword();if(view.page==="resetPassword")return renderResetPassword(new URLSearchParams(window.location.search).get("token")||"");if(view.page==="cattle")return renderCattle();if(view.page==="cow")return renderCow();if(view.page==="scorecard")return renderScorecard();if(view.page==="herdScorecard")return renderHerdScorecard();if(view.page==="worstPerformance")return renderWorstPerformance();if(view.page==="lists")return renderLists();if(view.page==="listDetail")return renderListDetail();if(view.page==="chat")return renderChat();if(view.page==="activity")return renderActivity();if(view.page==="adminUsers")return renderAdminUsers();if(view.page==="pastureNotes")return renderPastureNotes();if(view.page==="pastureNote")return renderPastureNote();return renderHome()}
 function renderLogin(errorMessage=""){
   usePage(`<main class="screen auth-screen"><section class="auth-card"><p class="eyebrow">Cattle Records</p><h1>Farm login</h1><p class="muted">Sign in with your farm account.</p>${errorMessage?`<p class="auth-error">${esc(errorMessage)}</p>`:""}<form class="stack" id="emailLoginForm"><label class="field"><span>Email</span><input id="loginEmail" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com"></label><label class="field"><span>Password</span><input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Password"></label><button class="primary" id="emailLoginBtn" type="submit">Sign in</button><button class="auth-link" id="forgotPasswordBtn" type="button">Forgot password?</button></form></section></main>`);
   document.getElementById("forgotPasswordBtn").onclick=()=>{view.page="forgotPassword";render()};
@@ -760,7 +770,7 @@ function renderLogin(errorMessage=""){
       }catch(err){
         throw new Error(`WORKER AUTH TEST FAILED: ${err?.message||"Unknown error"}`);
       }
-      history.replaceState({},"",window.location.pathname+window.location.hash);authSession=session;if(!(await verifyFarmAccess())){try{await authClient.signOut()}catch{}authSession=null;throw new Error("This account does not have access to a farm. Use a farm invitation link to join.")}state.currentUser=authDisplayName(session);saveState();await probeAdminAccess();view.page="home";render();syncCowsFromNeon();syncMessagesFromNeon({rerender:false});
+      history.replaceState({},"",window.location.pathname+window.location.hash);authSession=session;if(!(await verifyFarmAccess())){try{await authClient.signOut()}catch{}authSession=null;throw new Error("This account does not have access to a farm. Use a farm invitation link to join.")}adoptLocalDataFor(session);state.currentUser=authDisplayName(session);saveState();await probeAdminAccess();view.page="home";render();syncCowsFromNeon();syncMessagesFromNeon({rerender:false});
     }catch(err){console.error("Email sign in failed",err);renderLogin(err.message||"Could not sign in");}
   };
 }
@@ -802,12 +812,13 @@ function renderHome(){
   const latest=[...state.notes].sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp))[0]||null;
   const calved=state.cows.filter(c=>latestCurrentYearCalf(c)).length;
   const dead=state.cows.filter(c=>(latestCurrentYearCalf(c)&&latestCurrentYearCalf(c).dead)).length;
-  usePage(`<main class="screen home-screen"><header class="topbar"><div class="home-branding"><div class="app-brand">Cattle Records</div><h1 class="farm-name">${esc(state.farmName||"Cattle Records")}</h1></div><button class="icon-button" id="menuBtn">☰</button></header><section class="home-actions"><button class="home-card" id="openCattle"><div class="home-card-row"><div class="home-card-icon">🐄</div><div class="home-card-copy"><div class="home-card-title">Cattle</div><div class="home-card-sub">${state.cows.length} cows · ${calved} calved this year</div></div><span class="chevron">›</span></div></button><button class="home-card" id="openChat"><div class="home-card-row"><div class="home-card-icon">💬</div><div class="home-card-copy"><div class="home-card-title">Farm Chat</div><div class="home-card-sub">${latest?`${esc(latest.user)}: ${esc(latest.text||"Photo")}`:"No messages yet"}</div></div><div>${latest?`<div class="chat-preview-date">${shortDate(latest.timestamp)}</div>`:""}<span class="chevron">›</span></div></div></button><button class="home-card" id="openLists"><div class="home-card-row"><div class="home-card-icon">📋</div><div class="home-card-copy"><div class="home-card-title">Lists</div><div class="home-card-sub">Shared cow lists for this farm</div></div><span class="chevron">›</span></div></button></section><section class="home-summary"><div class="mini-stat"><strong>${state.cows.length}</strong><span>Total cows</span></div><div class="mini-stat"><strong>${calved}</strong><span>Calved ${currentYear()}</span></div><div class="mini-stat"><strong>${dead}</strong><span>Dead calf flags</span></div></section>
+  usePage(`<main class="screen home-screen"><header class="topbar"><div class="home-branding"><div class="app-brand">Cattle Records</div><h1 class="farm-name">${esc(state.farmName||"Cattle Records")}</h1></div><button class="icon-button" id="menuBtn">☰</button></header><section class="home-actions"><button class="home-card" id="openCattle"><div class="home-card-row"><div class="home-card-icon">🐄</div><div class="home-card-copy"><div class="home-card-title">Cattle</div><div class="home-card-sub">${state.cows.length} cows · ${calved} calved this year</div></div><span class="chevron">›</span></div></button><button class="home-card" id="openChat"><div class="home-card-row"><div class="home-card-icon">💬</div><div class="home-card-copy"><div class="home-card-title">Farm Chat</div><div class="home-card-sub">${latest?`${esc(latest.user)}: ${esc(latest.text||"Photo")}`:"No messages yet"}</div></div><div>${latest?`<div class="chat-preview-date">${shortDate(latest.timestamp)}</div>`:""}<span class="chevron">›</span></div></div></button><button class="home-card" id="openLists"><div class="home-card-row"><div class="home-card-icon">📋</div><div class="home-card-copy"><div class="home-card-title">Lists</div><div class="home-card-sub">Shared cow lists for this farm</div></div><span class="chevron">›</span></div></button><button class="home-card" id="openPasture"><div class="home-card-row"><div class="home-card-icon">📝</div><div class="home-card-copy"><div class="home-card-title">Pasture Notes</div><div class="home-card-sub">${pastureHomeSub()}</div></div><span class="chevron">›</span></div></button></section>${offlineMode?'<div class="pasture-sync offline home-offline">No signal. Showing what is saved on this phone.</div>':""}<section class="home-summary"><div class="mini-stat"><strong>${state.cows.length}</strong><span>Total cows</span></div><div class="mini-stat"><strong>${calved}</strong><span>Calved ${currentYear()}</span></div><div class="mini-stat"><strong>${dead}</strong><span>Dead calf flags</span></div></section>
 <section class="home-ranch-scene" aria-hidden="true"></section>
 </main>`);
   document.getElementById("openCattle").onclick=()=>{view.cattleScrollTop=0;view.page="cattle";render();syncCowsFromNeon()};
   document.getElementById("openChat").onclick=()=>{view.page="chat";render()};
   document.getElementById("openLists").onclick=()=>{view.page="lists";cowListsLoaded=false;cowListsError="";render();syncCowListsFromNeon({rerender:true})};
+  document.getElementById("openPasture").onclick=openPastureNotes;
   document.getElementById("menuBtn").onclick=showFarmMenu;
 }
 
@@ -2352,7 +2363,7 @@ async function getPushRegistration(){
   if(!pushNotificationsSupported())throw new Error("Push notifications are not supported on this device/browser.");
   let registration=await navigator.serviceWorker.getRegistration();
   if(!registration){
-    registration=await navigator.serviceWorker.register("./service-worker.js?v=64",{updateViaCache:"none"});
+    registration=await navigator.serviceWorker.register("./service-worker.js?v=69",{updateViaCache:"none"});
   }
   if(!registration.active){
     const timeout=new Promise((_,reject)=>setTimeout(()=>reject(new Error("The app service worker is still starting. Close and reopen Cattle Records, then try again.")),8000));
@@ -2479,7 +2490,7 @@ async function installPwa(){
 function registerServiceWorker(){
   if(!("serviceWorker" in navigator))return;
   window.addEventListener("load",()=>{
-    navigator.serviceWorker.register("./service-worker.js?v=64",{updateViaCache:"none"}).then(reg=>reg.update().catch(()=>null)).catch(err=>console.error("Service worker registration failed",err));
+    navigator.serviceWorker.register("./service-worker.js?v=69",{updateViaCache:"none"}).then(reg=>reg.update().catch(()=>null)).catch(err=>console.error("Service worker registration failed",err));
   });
 }
 registerServiceWorker();
@@ -2582,6 +2593,476 @@ async function revokePendingInvite(inviteId){
     farmInvites=farmInvites.filter(i=>String(i.id)!==String(invite.id));renderAdminUsers();
   }catch(err){alert(`Could not revoke invitation. ${err.message}`)}
 }
+// ================================================================
+// PASTURE NOTES
+// Quick lists of cow brand numbers written in the pasture (for example,
+// cows that just calved). Changes are saved on this phone first and kept in
+// a queue, then sent to the shared database when there is a connection.
+// ================================================================
+let pastureSyncInFlight=null;
+let pastureFlushInFlight=null;
+let pastureLoadError="";
+let offlineMode=false;
+function newId(){
+  if(window.crypto?.randomUUID)return crypto.randomUUID();
+  const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+  const h=[...b].map(x=>x.toString(16).padStart(2,"0")).join("");
+  return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
+}
+function ensurePastureState(){
+  if(!Array.isArray(state.pastureNotes))state.pastureNotes=[];
+  if(!Array.isArray(state.pastureQueue))state.pastureQueue=[];
+}
+ensurePastureState();
+function cleanBrand(v){return String(v||"").trim().slice(0,40)}
+function sameBrand(a,b){return cleanBrand(a).toLowerCase()===cleanBrand(b).toLowerCase()}
+function cowForBrand(brand){return state.cows.find(c=>sameBrand(c.brand,brand))||null}
+function pastureNoteById(id){return state.pastureNotes.find(n=>String(n.id)===String(id))||null}
+function calfById(cow,calfId){return calfId?(cow?.calves||[]).find(c=>String(c.id)===String(calfId))||null:null}
+function itemSavedCalf(item){
+  if(!item.calfId)return null;
+  const cow=cowForBrand(item.brand);
+  // Before the cow records have loaded we trust the server's link.
+  if(!state.cows.length)return {id:item.calfId};
+  return calfById(cow,item.calfId);
+}
+function brandsLookNumeric(){return state.cows.length>0&&state.cows.every(c=>/^\d+$/.test(String(c.brand).trim()))}
+function isNetworkError(err){
+  if(typeof navigator!=="undefined"&&navigator.onLine===false)return true;
+  return /failed to fetch|networkerror|load failed|network request failed|internet connection/i.test(String(err?.message||err||""));
+}
+function applyPastureOp(notes,op){
+  const note=notes.find(n=>String(n.id)===String(op.noteId||op.id));
+  if(op.op==="createNote"){
+    if(!notes.some(n=>String(n.id)===String(op.id)))notes.unshift({id:op.id,title:op.title,createdByName:op.by||"",createdAt:op.at,updatedAt:op.at,items:[]});
+    return;
+  }
+  if(!note)return;
+  if(op.op==="renameNote"){note.title=op.title;return}
+  if(op.op==="deleteNote"){notes.splice(notes.indexOf(note),1);return}
+  if(op.op==="addItem"){
+    if(!note.items.some(i=>String(i.id)===String(op.id)||sameBrand(i.brand,op.brand)))
+      note.items.push({id:op.id,brand:op.brand,checked:false,checkedByName:"",addedByName:op.by||"",calfId:null,createdAt:op.at});
+    return;
+  }
+  const item=note.items.find(i=>String(i.id)===String(op.id));
+  if(!item)return;
+  if(op.op==="updateItem"){
+    if(op.checked!==undefined){item.checked=op.checked;item.checkedByName=op.checked?(op.by||""):""}
+    if(op.brand!==undefined)item.brand=op.brand;
+    return;
+  }
+  if(op.op==="deleteItem")note.items.splice(note.items.indexOf(item),1);
+}
+function queuePastureOp(op){
+  ensurePastureState();
+  const full={...op,at:new Date().toISOString(),by:state.currentUser||""};
+  applyPastureOp(state.pastureNotes,full);
+  // Nothing to send if a note created on this phone is deleted before it synced.
+  if(full.op==="deleteNote"&&state.pastureQueue.some(q=>q.op==="createNote"&&q.id===full.id)){
+    state.pastureQueue=state.pastureQueue.filter(q=>q.id!==full.id&&q.noteId!==full.id);
+  }else if(full.op==="deleteItem"&&state.pastureQueue.some(q=>q.op==="addItem"&&q.id===full.id)){
+    state.pastureQueue=state.pastureQueue.filter(q=>q.id!==full.id);
+  }else{
+    state.pastureQueue.push(full);
+  }
+  saveState();
+  flushPastureQueue().then(()=>{if(["pastureNotes","pastureNote"].includes(view.page)&&!autoSyncPageIsInteractive())renderPastureKeepingInput()});
+}
+function pastureRequestFor(op){
+  const n=encodeURIComponent(op.noteId||op.id),i=encodeURIComponent(op.id);
+  const json=body=>({headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  if(op.op==="createNote")return["/api/pasture-notes",{method:"POST",...json({id:op.id,title:op.title})}];
+  if(op.op==="renameNote")return[`/api/pasture-notes/${n}`,{method:"PUT",...json({title:op.title})}];
+  if(op.op==="deleteNote")return[`/api/pasture-notes/${n}`,{method:"DELETE"}];
+  if(op.op==="addItem")return[`/api/pasture-notes/${n}/items`,{method:"POST",...json({id:op.id,brand_number:op.brand})}];
+  if(op.op==="updateItem"){const body={};if(op.checked!==undefined)body.checked=op.checked;if(op.brand!==undefined)body.brand_number=op.brand;return[`/api/pasture-notes/${n}/items/${i}`,{method:"PUT",...json(body)}]}
+  if(op.op==="deleteItem")return[`/api/pasture-notes/${n}/items/${i}`,{method:"DELETE"}];
+  return null;
+}
+async function flushPastureQueue(){
+  ensurePastureState();
+  if(pastureFlushInFlight)return pastureFlushInFlight;
+  pastureFlushInFlight=(async()=>{
+    while(state.pastureQueue.length){
+      const op=state.pastureQueue[0];
+      const req=pastureRequestFor(op);
+      if(req){
+        let response;
+        try{response=await apiFetch(req[0],req[1])}
+        catch(err){
+          // No signal or signed out: keep the change and try again later.
+          console.warn("Pasture note change kept for later",err);
+          return false;
+        }
+        if(response.status>=500||response.status===401||response.status===403||response.status===429)return false;
+        // 4xx such as 404 means the note was deleted by someone else, so this
+        // change can't be applied anymore. Drop it instead of retrying forever.
+        if(!response.ok)console.warn("Pasture note change skipped",op,response.status);
+      }
+      state.pastureQueue.shift();
+      saveState();
+    }
+    return true;
+  })().finally(()=>{pastureFlushInFlight=null});
+  return pastureFlushInFlight;
+}
+async function syncPastureNotesFromNeon({rerender=false}={}){
+  if(pastureSyncInFlight)return pastureSyncInFlight;
+  pastureSyncInFlight=(async()=>{
+    try{
+      await flushPastureQueue();
+      const response=await apiFetch("/api/pasture-notes",{headers:{Accept:"application/json"},cache:"no-store"});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok||!data.ok||!Array.isArray(data.notes))throw new Error(data.error||data.message||"Could not load pasture notes");
+      const notes=data.notes.map(n=>({
+        id:n.id,title:String(n.title||"Pasture note"),createdByName:n.created_by_name||"",createdAt:n.created_at||null,updatedAt:n.updated_at||null,
+        items:(n.items||[]).map(i=>({id:i.id,brand:String(i.brand_number||""),checked:Boolean(i.checked),checkedByName:i.checked_by_name||"",addedByName:i.added_by_name||"",calfId:i.calf_id||null,createdAt:i.created_at||null}))
+      }));
+      // Changes still waiting to be sent stay visible on top of the server copy.
+      for(const op of state.pastureQueue)applyPastureOp(notes,op);
+      state.pastureNotes=notes;
+      pastureLoadError="";
+      saveState();
+      return true;
+    }catch(err){
+      console.error("Could not sync pasture notes",err);
+      pastureLoadError=isNetworkError(err)?"":(err?.message||"Could not load pasture notes");
+      return false;
+    }finally{
+      pastureSyncInFlight=null;
+      if(rerender&&["pastureNotes","pastureNote"].includes(view.page)&&!autoSyncPageIsInteractive())render();
+    }
+  })();
+  return pastureSyncInFlight;
+}
+function pastureSyncLine(){
+  const waiting=(state.pastureQueue||[]).length;
+  if(offlineMode||(typeof navigator!=="undefined"&&navigator.onLine===false))
+    return `<div class="pasture-sync offline">No signal. ${waiting?`${waiting} change${waiting===1?"":"s"} saved on this phone, will`:"Notes will"} sync when you're back online.</div>`;
+  if(waiting)return `<div class="pasture-sync">Syncing ${waiting} change${waiting===1?"":"s"}…</div>`;
+  if(pastureLoadError)return `<div class="pasture-sync offline">Could not refresh: ${esc(pastureLoadError)}</div>`;
+  return "";
+}
+function noteCounts(note){
+  const total=note.items.length;
+  const checked=note.items.filter(i=>i.checked).length;
+  const saved=note.items.filter(i=>itemSavedCalf(i)).length;
+  return{total,checked,saved};
+}
+function shortDay(iso){try{return new Intl.DateTimeFormat("en",{month:"short",day:"numeric",year:"numeric"}).format(new Date(iso))}catch{return ""}}
+function pastureHomeSub(){
+  ensurePastureState();
+  const open=state.pastureNotes.filter(n=>n.items.some(i=>cowForBrand(i.brand)&&!itemSavedCalf(i))).length;
+  if(!state.pastureNotes.length)return "Brand numbers from the pasture";
+  return `${state.pastureNotes.length} ${state.pastureNotes.length===1?"note":"notes"}${open?` · ${open} with calves to save`:""}`;
+}
+function openPastureNotes(){view.page="pastureNotes";render();syncPastureNotesFromNeon({rerender:true});if(!state.cows.length)syncCowsFromNeon({rerender:false})}
+function createPastureNote(){
+  const id=newId();
+  const title=`Calving ${new Intl.DateTimeFormat("en",{month:"short",day:"numeric"}).format(new Date())}`;
+  queuePastureOp({op:"createNote",id,title});
+  view.pastureNoteId=id;view.page="pastureNote";render();
+  setTimeout(()=>document.getElementById("pastureBrandInput")?.focus(),50);
+}
+function renderPastureNotes(){
+  ensurePastureState();
+  const notes=[...state.pastureNotes].sort((a,b)=>new Date(b.createdAt||0)-new Date(a.createdAt||0));
+  usePage(`<main class="screen lists-screen pasture-screen">
+    <header class="topbar"><div class="back-title"><button class="icon-button" id="backPastureHome">←</button><div><p class="eyebrow">${esc(state.farmName||"Farm")}</p><h1 class="page-title">Pasture Notes</h1></div></div><button class="primary small" id="newPastureNote">+ New</button></header>
+    ${pastureSyncLine()}
+    ${notes.length?`<section class="cow-lists-grid">${notes.map(note=>{const c=noteCounts(note);return `<button class="cow-list-card" data-pasture-note="${attr(note.id)}"><div><strong>${esc(note.title)}</strong><span>${c.total} ${c.total===1?"number":"numbers"} · ${c.checked} checked · ${c.saved} ${c.saved===1?"calf":"calves"} saved</span>${note.createdAt?`<span class="cow-list-created">${esc(shortDay(note.createdAt))}${note.createdByName?` · ${esc(note.createdByName)}`:""}</span>`:""}</div><span class="chevron">›</span></button>`}).join("")}</section>`:'<div class="empty"><strong>No pasture notes yet.</strong><br>Tap + New, then type the brand numbers of the cows you see.</div>'}
+  </main>`);
+  document.getElementById("backPastureHome").onclick=()=>appBack(()=>{view.page="home";render()});
+  document.getElementById("newPastureNote").onclick=createPastureNote;
+  document.querySelectorAll("[data-pasture-note]").forEach(b=>b.onclick=()=>{view.pastureNoteId=b.dataset.pastureNote;view.page="pastureNote";render()});
+}
+function pastureItemStatus(item){
+  const cow=cowForBrand(item.brand);
+  if(!cow&&state.cows.length)return `<span class="pasture-status missing">Number doesn't exist in cow records</span>`;
+  if(!cow)return `<span class="pasture-status">Cow records still loading…</span>`;
+  const saved=itemSavedCalf(item);
+  if(saved)return `<span class="pasture-status saved">✓ Calf saved${saved.month?` · ${monthName(saved.month)} ${saved.year}`:""}</span>`;
+  const thisYear=latestCurrentYearCalf(cow);
+  const owner=cow.owner?esc(cow.owner):"No owner";
+  return `<span class="pasture-status">${owner}${thisYear?` · <em>already has a calf ${monthName(thisYear.month)} ${thisYear.year}</em>`:""}</span>`;
+}
+function renderPastureNote(){
+  ensurePastureState();
+  const note=pastureNoteById(view.pastureNoteId);
+  if(!note){view.page="pastureNotes";return render()}
+  const numeric=brandsLookNumeric();
+  const eligible=note.items.filter(i=>cowForBrand(i.brand)&&!itemSavedCalf(i)).length;
+  const missing=state.cows.length?note.items.filter(i=>!cowForBrand(i.brand)).length:0;
+  usePage(`<main class="screen lists-screen pasture-screen pasture-note-screen">
+    <header class="topbar"><div class="back-title"><button class="icon-button" id="backPastureNotes">←</button><div><p class="eyebrow">Pasture note</p><h1 class="page-title">${esc(note.title)}</h1></div></div><button class="icon-button" id="pastureNoteMenu" aria-label="Note options">•••</button></header>
+    ${pastureSyncLine()}
+    <form class="pasture-add" id="pastureAddForm" autocomplete="off">
+      <input id="pastureBrandInput" ${numeric?'inputmode="numeric" pattern="[0-9 ,;]*"':'inputmode="text"'} enterkeyhint="done" maxlength="200" placeholder="Brand number" aria-label="Brand number">
+      <button class="primary" type="submit">Add</button>
+    </form>
+    <div class="pasture-add-hint" id="pastureAddHint"></div>
+    ${note.items.length?`<section class="pasture-items">${note.items.map(item=>{
+      const cow=cowForBrand(item.brand);const saved=itemSavedCalf(item);
+      return `<div class="pasture-item ${item.checked?"checked":""} ${!cow&&state.cows.length?"missing":""}" data-item-row="${attr(item.id)}">
+        <button class="pasture-check" type="button" data-check-item="${attr(item.id)}" aria-label="${item.checked?"Uncheck":"Check"} ${attr(item.brand)}" aria-pressed="${item.checked}">${item.checked?"✓":""}</button>
+        <button class="pasture-item-main" type="button" data-item-menu="${attr(item.id)}"><span class="pasture-brand">${esc(item.brand)}</span>${pastureItemStatus(item)}</button>
+        ${cow?`<button class="pasture-info" type="button" data-item-cow="${attr(cow.id)}">Info</button>`:`<span></span>`}
+      </div>`}).join("")}</section>`:'<div class="empty">Type a brand number above and tap Add.<br>You can add several at once, separated by spaces or commas.</div>'}
+    ${missing?`<p class="pasture-footnote">${missing} ${missing===1?"number isn't":"numbers aren't"} in the cow records. Tap ${missing===1?"it":"one"} to fix or delete it.</p>`:""}
+    <div class="pasture-save-bar"><button class="primary" id="pastureSaveCalves" ${eligible?"":"disabled"}>${eligible?`Save calves (${eligible})`:"No calves left to save"}</button></div>
+  </main>`);
+  document.getElementById("backPastureNotes").onclick=()=>appBack(()=>{view.page="pastureNotes";render()});
+  document.getElementById("pastureNoteMenu").onclick=()=>showPastureNoteMenu(note);
+  const input=document.getElementById("pastureBrandInput");
+  document.getElementById("pastureAddForm").onsubmit=e=>{
+    e.preventDefault();
+    const brands=[...new Set(input.value.split(/[\s,;]+/).map(cleanBrand).filter(Boolean))];
+    if(!brands.length){input.focus();return}
+    const messages=[];
+    for(const brand of brands){
+      if(note.items.some(i=>sameBrand(i.brand,brand))){messages.push(`${brand} is already on this note`);continue}
+      queuePastureOp({op:"addItem",noteId:note.id,id:newId(),brand});
+      if(state.cows.length&&!cowForBrand(brand))messages.push(`${brand} doesn't exist in cow records`);
+    }
+    view.pastureHint=messages.join(" · ");
+    view.pastureRefocus=true;
+    renderPastureKeepingInput("");
+  };
+  const hint=document.getElementById("pastureAddHint");
+  if(view.pastureHint){hint.textContent=view.pastureHint;hint.classList.add("show");view.pastureHint=""}
+  document.querySelectorAll("[data-check-item]").forEach(b=>b.onclick=()=>{
+    const item=note.items.find(i=>String(i.id)===b.dataset.checkItem);if(!item)return;
+    queuePastureOp({op:"updateItem",noteId:note.id,id:item.id,checked:!item.checked});
+    renderPastureKeepingInput();
+  });
+  document.querySelectorAll("[data-item-cow]").forEach(b=>b.onclick=()=>openCowFromPasture(b.dataset.itemCow));
+  document.querySelectorAll("[data-item-menu]").forEach(b=>b.onclick=()=>{
+    const item=note.items.find(i=>String(i.id)===b.dataset.itemMenu);if(item)showPastureItemMenu(note,item);
+  });
+  document.getElementById("pastureSaveCalves").onclick=()=>showPastureCalvesModal(note);
+  if(view.pastureRefocus){view.pastureRefocus=false;input.focus()}
+}
+function renderPastureKeepingInput(value){
+  if(view.page!=="pastureNote"&&view.page!=="pastureNotes")return;
+  const input=document.getElementById("pastureBrandInput");
+  const keep=value!==undefined?value:(input?.value||"");
+  const hadFocus=input&&document.activeElement===input;
+  const y=window.scrollY;
+  render();
+  const again=document.getElementById("pastureBrandInput");
+  if(again){again.value=keep;if(hadFocus)again.focus()}
+  window.scrollTo(0,y);
+}
+function openCowFromPasture(cowId){
+  closeModal();
+  view.cowId=cowId;view.cowReturnPage="pastureNote";view.page="cow";render();
+}
+function showPastureNoteMenu(note){
+  openModal(`<div class="modal-card"><p class="eyebrow">Pasture note</p><h2>${esc(note.title)}</h2><div class="menu-list" style="margin-top:14px">
+    <button class="soft" id="renamePastureNote">Rename note</button>
+    <button class="soft" id="uncheckAllPasture">Uncheck all</button>
+    <button class="danger" id="deletePastureNote">Delete note</button>
+    <button class="soft" id="closePastureMenu">Cancel</button></div></div>`,()=>{
+    document.getElementById("closePastureMenu").onclick=closeModal;
+    document.getElementById("renamePastureNote").onclick=()=>{
+      openModal(`<form class="modal-card" id="renamePastureForm"><p class="eyebrow">Pasture note</p><h2>Rename note</h2><div class="stack"><label><span>Name</span><input id="pastureTitleInput" maxlength="100" required value="${attr(note.title)}"></label></div><div class="modal-actions"><button type="button" class="soft" id="cancelRenamePasture">Cancel</button><button class="primary" type="submit">Save</button></div></form>`,()=>{
+        const t=document.getElementById("pastureTitleInput");t.focus();t.select();
+        document.getElementById("cancelRenamePasture").onclick=closeModal;
+        document.getElementById("renamePastureForm").onsubmit=e=>{e.preventDefault();const title=t.value.trim().slice(0,100);if(!title)return;queuePastureOp({op:"renameNote",id:note.id,title});closeModal();render()};
+      });
+    };
+    document.getElementById("uncheckAllPasture").onclick=()=>{
+      for(const item of note.items.filter(i=>i.checked&&!itemSavedCalf(i)))queuePastureOp({op:"updateItem",noteId:note.id,id:item.id,checked:false});
+      closeModal();render();
+    };
+    document.getElementById("deletePastureNote").onclick=()=>{
+      const c=noteCounts(note);
+      if(!confirm(`Delete "${note.title}"?${c.saved?` The ${c.saved} ${c.saved===1?"calf":"calves"} already saved will stay in the cow records.`:""}`))return;
+      queuePastureOp({op:"deleteNote",id:note.id});
+      closeModal();view.page="pastureNotes";render();
+    };
+  });
+}
+function showPastureItemMenu(note,item){
+  const cow=cowForBrand(item.brand);
+  const saved=itemSavedCalf(item);
+  openModal(`<div class="modal-card"><p class="eyebrow">${esc(note.title)}</p><h2>Cow ${esc(item.brand)}</h2>
+    <p class="muted" style="margin:6px 0 0">${cow?`${esc(cow.owner||"No owner")} · ${(cow.calves||[]).length} ${(cow.calves||[]).length===1?"calf":"calves"} on record`:"This number doesn't exist in the cow records."}${item.addedByName?`<br>Added by ${esc(item.addedByName)}`:""}${item.checked&&item.checkedByName?` · checked by ${esc(item.checkedByName)}`:""}</p>
+    <div class="menu-list" style="margin-top:14px">
+    ${cow?'<button class="soft" id="pastureItemCow">See cow information</button>':""}
+    ${saved?"":'<button class="soft" id="pastureItemEdit">Fix the number</button>'}
+    <button class="danger" id="pastureItemDelete">Remove from note</button>
+    <button class="soft" id="pastureItemClose">Cancel</button></div></div>`,()=>{
+    document.getElementById("pastureItemClose").onclick=closeModal;
+    const cowBtn=document.getElementById("pastureItemCow");if(cowBtn)cowBtn.onclick=()=>openCowFromPasture(cow.id);
+    const editBtn=document.getElementById("pastureItemEdit");
+    if(editBtn)editBtn.onclick=()=>{
+      openModal(`<form class="modal-card" id="editPastureItemForm"><p class="eyebrow">${esc(note.title)}</p><h2>Fix the number</h2><div class="stack"><label><span>Brand number</span><input id="pastureItemBrand" ${brandsLookNumeric()?'inputmode="numeric"':""} maxlength="40" required value="${attr(item.brand)}"></label><p class="pasture-edit-check muted" id="pastureEditCheck"></p></div><div class="modal-actions"><button type="button" class="soft" id="cancelPastureEdit">Cancel</button><button class="primary" type="submit">Save</button></div></form>`,()=>{
+        const inp=document.getElementById("pastureItemBrand");const check=document.getElementById("pastureEditCheck");
+        const show=()=>{const b=cleanBrand(inp.value);check.textContent=!b?"":cowForBrand(b)?`✓ Cow ${b} is in the records`:state.cows.length?`${b} doesn't exist in cow records`:""};
+        inp.addEventListener("input",show);show();inp.focus();inp.select();
+        document.getElementById("cancelPastureEdit").onclick=closeModal;
+        document.getElementById("editPastureItemForm").onsubmit=e=>{
+          e.preventDefault();const brand=cleanBrand(inp.value);if(!brand)return;
+          if(note.items.some(i=>i.id!==item.id&&sameBrand(i.brand,brand))){alert(`${brand} is already on this note.`);return}
+          if(brand!==item.brand)queuePastureOp({op:"updateItem",noteId:note.id,id:item.id,brand});
+          closeModal();render();
+        };
+      });
+    };
+    document.getElementById("pastureItemDelete").onclick=()=>{
+      if(saved&&!confirm(`Remove ${item.brand} from this note? The calf already saved stays in the cow records.`))return;
+      queuePastureOp({op:"deleteItem",noteId:note.id,id:item.id});
+      closeModal();render();
+    };
+  });
+}
+function calfDetailFieldsHtml(id,d){
+  return `<label>
+      <span>Gender</span>
+      <select data-field="gender" data-id="${attr(id)}">
+        <option value="">Optional</option>
+        <option value="Heifer" ${d.gender==="Heifer"?"selected":""}>Heifer</option>
+        <option value="Bull" ${d.gender==="Bull"?"selected":""}>Bull</option>
+      </select>
+    </label>
+    <label>
+      <span>Color</span>
+      <input data-field="color" data-id="${attr(id)}" maxlength="60" value="${attr(d.color||"")}" placeholder="Optional">
+    </label>
+    <label class="checkbox-row">
+      <input type="checkbox" data-field="dead" data-id="${attr(id)}" ${d.dead?"checked":""}>
+      <span>Dead calf</span>
+    </label>
+    <label>
+      <span>Notes</span>
+      <textarea data-field="notes" data-id="${attr(id)}" rows="3" maxlength="1000" placeholder="Optional">${esc(d.notes||"")}</textarea>
+    </label>`;
+}
+function showPastureCalvesModal(note){
+  const now=new Date();
+  const rows=note.items.filter(i=>cowForBrand(i.brand)&&!itemSavedCalf(i)).map(i=>({item:i,cow:cowForBrand(i.brand)}));
+  if(!rows.length){alert("There are no numbers on this note left to save.");return}
+  const anyChecked=rows.some(r=>r.item.checked);
+  const details={};
+  for(const r of rows)details[r.item.id]={include:anyChecked?r.item.checked:true,gender:"",color:"",dead:false,notes:"",open:false};
+  const missing=state.cows.length?note.items.filter(i=>!cowForBrand(i.brand)).map(i=>i.brand):[];
+  const batch={month:now.getMonth()+1,year:currentYear()};
+
+  const rowsHtml=()=>rows.map(({item,cow})=>{
+    const d=details[item.id];
+    const thisYear=latestCurrentYearCalf(cow);
+    return `<div class="batch-cow-row pasture-calf-row ${d.include?"":"excluded"}">
+      <div class="batch-cow-main">
+        <label class="pasture-include"><input type="checkbox" data-include="${attr(item.id)}" ${d.include?"checked":""}><span><strong>Cow ${esc(cow.brand)}</strong><small>${esc(cow.owner||"No owner")}${thisYear?` · already has a calf ${monthName(thisYear.month)} ${thisYear.year}`:""}</small></span></label>
+        <button type="button" class="link-btn batch-info-toggle" data-toggle="${attr(item.id)}" ${d.include?"":"disabled"}>${d.open?"Hide information":"Add information"}</button>
+      </div>
+      <div class="batch-cow-details ${d.open&&d.include?"":"hidden"}">${calfDetailFieldsHtml(item.id,d)}</div>
+    </div>`}).join("");
+
+  const paint=()=>{
+    const wrap=document.getElementById("pastureCalfRows");if(!wrap)return;
+    wrap.innerHTML=rowsHtml();
+    const count=rows.filter(r=>details[r.item.id].include).length;
+    const btn=document.getElementById("savePastureCalves");
+    btn.textContent=count?`Save ${count} ${count===1?"calf":"calves"}`:"Pick at least one cow";btn.disabled=!count;
+    wrap.querySelectorAll("[data-include]").forEach(cb=>cb.onchange=()=>{details[cb.dataset.include].include=cb.checked;paint()});
+    wrap.querySelectorAll("[data-toggle]").forEach(b=>b.onclick=()=>{const d=details[b.dataset.toggle];d.open=!d.open;paint()});
+    wrap.querySelectorAll("[data-field]").forEach(el=>{
+      const save=()=>{details[el.dataset.id][el.dataset.field]=el.dataset.field==="dead"?el.checked:el.value};
+      el.addEventListener(el.dataset.field==="dead"||el.tagName==="SELECT"?"change":"input",save);
+    });
+  };
+
+  openModal(`<form class="modal-card batch-calves-modal" id="pastureCalvesForm">
+    <p class="eyebrow">${esc(note.title)}</p>
+    <h2>Save calves</h2>
+    <p class="muted">One calf will be added to each cow you keep ticked. ${anyChecked?"Only the numbers you checked off are ticked.":""} You can add details for each calf now or later.</p>
+    <div class="batch-date-row">
+      <label><span>Month born</span><select id="pastureMonth">${Array.from({length:12},(_,i)=>i+1).map(m=>`<option value="${m}" ${m===batch.month?"selected":""}>${fullMonthName(m)}</option>`).join("")}</select></label>
+      <label><span>Year</span><input id="pastureYear" type="number" min="1900" max="2200" value="${batch.year}" required></label>
+    </div>
+    <div class="batch-cow-list" id="pastureCalfRows"></div>
+    ${missing.length?`<p class="pasture-footnote">Not included because they don't exist in the cow records: ${missing.map(esc).join(", ")}</p>`:""}
+    <div class="modal-actions batch-actions">
+      <button type="button" class="soft" id="cancelPastureCalves">Cancel</button>
+      <button type="submit" class="primary" id="savePastureCalves">Save</button>
+    </div>
+  </form>`,()=>{
+    paint();
+    document.getElementById("cancelPastureCalves").onclick=closeModal;
+    document.getElementById("pastureCalvesForm").onsubmit=async e=>{
+      e.preventDefault();
+      const month=Number(document.getElementById("pastureMonth").value);
+      const year=Number(document.getElementById("pastureYear").value);
+      if(!Number.isInteger(year)||year<1900||year>2200){alert("Enter a valid year.");return}
+      const chosen=rows.filter(r=>details[r.item.id].include);
+      if(!chosen.length)return;
+      if(navigator.onLine===false){alert("Saving calves needs a connection. Your note is safe on this phone. Try again when you have signal.");return}
+      const btn=document.getElementById("savePastureCalves");
+      btn.disabled=true;btn.textContent="Syncing note…";
+      // The note entries must be on the server before calves can be linked to them.
+      const flushed=await flushPastureQueue();
+      if(!flushed){btn.disabled=false;btn.textContent=`Save ${chosen.length} ${chosen.length===1?"calf":"calves"}`;alert("Couldn't reach the server. Your note is safe on this phone. Try again when you have signal.");return}
+      let saved=0;const skipped=[];
+      try{
+        for(const {item,cow} of chosen){
+          btn.textContent=`Saving ${saved+1}/${chosen.length}…`;
+          const d=details[item.id];
+          const response=await apiFetch("/api/calves",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+            cow_id:cow.id,birth_month:month,birth_year:year,gender:d.gender||null,color:(d.color||"").trim()||null,is_dead:!!d.dead,notes:(d.notes||"").trim()||null,pasture_note_item_id:item.id
+          })});
+          const data=await response.json().catch(()=>({}));
+          if(response.status===409){skipped.push(`${cow.brand} (already saved)`);continue}
+          if(!response.ok||!data.ok)throw new Error(`Cow ${cow.brand}: ${data.error||data.message||`HTTP ${response.status}`}`);
+          saved++;
+        }
+        await Promise.all([syncCowsFromNeon({rerender:false}),syncPastureNotesFromNeon({rerender:false})]);
+        closeModal();render();
+        alert(`${saved} ${saved===1?"calf":"calves"} saved.${skipped.length?` Skipped: ${skipped.join(", ")}.`:""}`);
+      }catch(err){
+        console.error("Could not save pasture calves",err);
+        await Promise.all([syncCowsFromNeon({rerender:false}),syncPastureNotesFromNeon({rerender:false})]);
+        closeModal();render();
+        alert(saved?`${saved} of ${chosen.length} calves were saved before an error. The note shows which ones. ${err.message}`:`Could not save calves. ${err.message}`);
+      }
+    };
+  });
+}
+function resetLocalFarmData(){
+  const farmName=state.farmName||"";
+  state={farmName,currentUser:"",userId:"",cows:[],notes:[],owners:[],pastureNotes:[],pastureQueue:[]};
+  saveState();
+  cowLists=[];cowListsLoaded=false;activityEntries=[];activityLoaded=false;
+  for(const url of chatPhotoUrls.values()){try{URL.revokeObjectURL(url)}catch{}}
+  chatPhotoUrls.clear();
+}
+// Farm records saved on this phone belong to one account. If a different
+// account signs in, start from empty data so nothing carries over.
+function adoptLocalDataFor(session){
+  const id=String(session?.user?.id||"");
+  if(state.userId&&id&&state.userId!==id)resetLocalFarmData();
+  if(id)state.userId=id;
+  offlineMode=false;
+}
+async function resumeAfterOffline(){
+  if(!offlineMode)return;
+  try{
+    const session=await getAuthSession();
+    if(!session?.user){offlineMode=false;view.page="login";renderLogin("Please sign in again.");return}
+    authSession=session;adoptLocalDataFor(session);
+    if(!(await verifyFarmAccess())){authSession=null;view.page="login";renderLogin("This account no longer has access to the farm.");return}
+    adoptLocalDataFor(session);state.currentUser=authDisplayName(session);saveState();
+    await probeAdminAccess();
+    await Promise.all([syncCowsFromNeon({rerender:false}),syncPastureNotesFromNeon({rerender:false}),syncMessagesFromNeon({rerender:false})]);
+    if(!autoSyncPageIsInteractive())render();
+  }catch(err){console.warn("Still offline",err)}
+}
+window.addEventListener("online",()=>{
+  if(offlineMode)resumeAfterOffline();
+  else if(authSession?.user)syncPastureNotesFromNeon({rerender:true});
+});
 function autoSyncPageIsInteractive(){
   if(modalRoot?.children?.length)return true;
   const active=document.activeElement;
@@ -2597,6 +3078,7 @@ function autoSyncSignature(page){
   if(["cattle","cow","scorecard","herdScorecard","worstPerformance"].includes(page))return JSON.stringify(state.cows);
   if(["lists","listDetail"].includes(page))return JSON.stringify([cowLists,state.cows]);
   if(page==="chat")return JSON.stringify(state.notes);
+  if(["pastureNotes","pastureNote"].includes(page))return JSON.stringify([state.pastureNotes,state.pastureQueue,state.cows]);
   if(page==="activity")return JSON.stringify(activityEntries);
   if(page==="adminUsers")return JSON.stringify([farmMembers,farmInvites,adminAccess]);
   return "";
@@ -2617,6 +3099,8 @@ async function autoSyncCurrentView(){
       await Promise.all([syncCowsFromNeon({rerender:false}),syncCowListsFromNeon({rerender:false})]);
     }else if(page==="chat"){
       await syncMessagesFromNeon({rerender:false});
+    }else if(["pastureNotes","pastureNote"].includes(page)){
+      await Promise.all([syncCowsFromNeon({rerender:false}),syncPastureNotesFromNeon({rerender:false})]);
     }else if(page==="activity"){
       await syncActivityFromNeon({rerender:false});
     }else if(page==="adminUsers"){
@@ -2653,7 +3137,7 @@ function showFarmMenu(){
     document.getElementById("farmProfile").onclick=showFarmProfile;
     document.getElementById("notificationsSettings").onclick=async()=>{closeModal();await showNotificationSettingsModal()};
     const installBtn=document.getElementById("installApp");if(installBtn)installBtn.onclick=async()=>{closeModal();await installPwa()};
-    document.getElementById("logout").onclick=async()=>{const btn=document.getElementById("logout");btn.disabled=true;btn.textContent="Logging out…";try{await authClient.signOut()}catch(err){console.error("Neon Auth sign out failed",err)}authSession=null;adminAccess=null;farmMembers=[];farmInvites=[];state.currentUser="";saveState();closeModal();view.page="login";render()};
+    document.getElementById("logout").onclick=async()=>{const btn=document.getElementById("logout");const waiting=(state.pastureQueue||[]).length;if(waiting&&!(await flushPastureQueue())&&!confirm(`${waiting} pasture note change${waiting===1?" has not":"s have not"} synced yet and will be lost if you log out now. Log out anyway?`))return;btn.disabled=true;btn.textContent="Logging out…";try{await authClient.signOut()}catch(err){console.error("Neon Auth sign out failed",err)}authSession=null;adminAccess=null;farmMembers=[];farmInvites=[];resetLocalFarmData();closeModal();view.page="login";render()};
   });
 }
 function showFarmProfile(){openModal(`<form class="modal-card" id="farmProfileForm"><p class="eyebrow">Settings</p><h2>Farm profile</h2><div class="stack"><label><span>Farm name</span><input id="farmNameInput" maxlength="100" value="${attr(state.farmName||"")}"></label></div><div class="modal-actions"><button type="button" class="soft" id="cancelFarm">Cancel</button><button type="submit" class="primary">Save</button></div></form>`,()=>{document.getElementById("cancelFarm").onclick=closeModal;document.getElementById("farmProfileForm").onsubmit=e=>{e.preventDefault();state.farmName=document.getElementById("farmNameInput").value.trim()||"Cattle Records";saveState();closeModal();render()}})}

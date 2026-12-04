@@ -1,8 +1,8 @@
-const CACHE_NAME="cattle-records-shell-v68";
+const CACHE_NAME="cattle-records-shell-v69";
 const SHELL=[
   "./index.html",
-  "./styles.css?v=68",
-  "./app.js?v=68",
+  "./styles.css?v=69",
+  "./app.js?v=69",
   "./manifest.webmanifest?v=54",
   "./ranch-scene.jpg",
   "./icon-192.png",
@@ -32,6 +32,24 @@ self.addEventListener("fetch",event=>{
   const request=event.request;
   if(request.method!=="GET")return;
   const url=new URL(request.url);
+
+  // The sign-in library is loaded from esm.sh. Keep a copy so the app can
+  // still open with no signal (for example, out in the pasture).
+  if(url.hostname==="esm.sh"){
+    event.respondWith(
+      fetch(request)
+        .then(response=>{
+          if(response.ok){
+            const copy=response.clone();
+            caches.open(CACHE_NAME).then(cache=>cache.put(request,copy));
+          }
+          return response;
+        })
+        .catch(()=>caches.match(request).then(hit=>hit||Promise.reject(new Error("offline"))))
+    );
+    return;
+  }
+
   if(url.origin!==self.location.origin)return;
 
   // Only page navigations may fall back to index.html.
