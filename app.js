@@ -1517,6 +1517,38 @@ function renderChatTextWithCowLinks(text){
   return `<div class="message-text message-text-with-links">${html}</div>`;
 }
 
+const CHAT_COLORS=["#c46a3b","#3d7a8c","#7a5a9c","#4f8a4a","#b4851f","#a5486b","#5a6fb0","#2f8a7a"];
+function chatColor(name){let h=2166136261;for(const ch of String(name||"")){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)>>>0}return CHAT_COLORS[h%CHAT_COLORS.length]}
+function chatInitials(name){const parts=String(name||"?").trim().split(/\s+/);return ((parts[0]?.[0]||"?")+(parts.length>1?parts[parts.length-1][0]:"")).toUpperCase()}
+function chatPeopleCount(notes){return new Set(notes.map(n=>n.user)).size}
+function chatDayLabel(iso){
+  const d=new Date(iso),today=new Date(),y=new Date();y.setDate(today.getDate()-1);
+  if(d.toDateString()===today.toDateString())return "Today";
+  if(d.toDateString()===y.toDateString())return "Yesterday";
+  return new Intl.DateTimeFormat("en",{weekday:"short",month:"short",day:"numeric",...(d.getFullYear()!==today.getFullYear()?{year:"numeric"}:{})}).format(d);
+}
+function chatTime(iso){return new Intl.DateTimeFormat("en",{hour:"numeric",minute:"2-digit"}).format(new Date(iso))}
+function renderChatMessages(notes){
+  let html="",lastDay="";
+  notes.forEach((n,i)=>{
+    const day=new Date(n.timestamp).toDateString();
+    if(day!==lastDay){html+=`<div class="chat-day"><span>${esc(chatDayLabel(n.timestamp))}</span></div>`;lastDay=day}
+    const prev=notes[i-1],next=notes[i+1];
+    const near=(a,b)=>a&&b&&a.user===b.user&&new Date(a.timestamp).toDateString()===new Date(b.timestamp).toDateString()&&Math.abs(new Date(b.timestamp)-new Date(a.timestamp))<5*60*1000;
+    const first=!near(prev,n),last=!near(n,next);
+    const me=n.user===state.currentUser;
+    html+=`<div class="message-row ${me?"me":"them"} ${first?"first":""} ${last?"last":""}">
+      ${me?"":`<div class="chat-avatar" style="background:${chatColor(n.user)}" ${last?"":"data-hidden"} aria-hidden="true">${esc(chatInitials(n.user))}</div>`}
+      <article class="message-bubble ${n.photo?"has-photo":""}" data-message-id="${attr(n.id)}">
+        ${!me&&first?`<div class="message-author" style="color:${chatColor(n.user)}">${esc(n.user)}</div>`:""}
+        ${n.photo?`<button class="chat-photo-button" type="button" data-chat-photo-id="${attr(n.id)}" data-photo-shell><div class="chat-photo-loading">Loading photo…</div><img data-chat-media-id="${attr(n.id)}" alt="Farm chat photo" hidden></button>`:""}
+        ${n.text?renderChatTextWithCowLinks(n.text):""}
+        <div class="message-foot"><time title="${attr(formatDateTime(n.timestamp))}">${chatTime(n.timestamp)}</time><button class="message-menu-btn" type="button" data-message-menu="${attr(n.id)}" aria-label="Message options">⌄</button></div>
+      </article>
+    </div>`;
+  });
+  return html;
+}
 function renderChat(){
   const notes=[...state.notes].sort((a,b)=>new Date(a.timestamp)-new Date(b.timestamp));
   const media=notes.filter(n=>n.photo);
@@ -1524,31 +1556,28 @@ function renderChat(){
     <header class="topbar chat-header">
       <div class="back-title">
         <button class="icon-button" id="backHome">←</button>
-        <div>
-          <p class="eyebrow">${esc(state.farmName||"Farm")}</p>
-          <h1 class="page-title">Farm Chat</h1>
+        <div class="chat-title">
+          <img class="chat-group-avatar" src="icon-192.png" alt="" width="40" height="40">
+          <div class="chat-title-copy">
+            <h1 class="page-title">Farm Chat</h1>
+            <p class="chat-subtitle">${esc(state.farmName||"Farm")}${chatPeopleCount(notes)?` · ${chatPeopleCount(notes)} people`:""}</p>
+          </div>
         </div>
       </div>
-      <button class="soft chat-media-btn" id="openMedia" type="button">Media${media.length?` (${media.length})`:""}</button>
+      <button class="chat-media-btn" id="openMedia" type="button" aria-label="Photos"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4"/></svg>${media.length?`<span>${media.length}</span>`:""}</button>
     </header>
 
     <section class="chat-list" id="chatList">
-      ${notes.length?notes.map(n=>`<div class="message-row ${n.user===state.currentUser?"me":""}">
-        <article class="message-bubble">
-          <div class="message-topline"><div class="message-meta">${esc(n.user)} · ${formatDateTime(n.timestamp)}</div><button class="message-menu-btn" type="button" data-message-menu="${attr(n.id)}" aria-label="Message options">•••</button></div>
-          ${n.text?renderChatTextWithCowLinks(n.text):""}
-          ${n.photo?`<button class="chat-photo-button" type="button" data-chat-photo-id="${attr(n.id)}" data-photo-shell><div class="chat-photo-loading">Loading photo…</div><img data-chat-media-id="${attr(n.id)}" alt="Farm chat photo" hidden></button>`:""}
-        </article>
-      </div>`).join(""):`<div class="empty">No messages yet.</div>`}
+      ${notes.length?renderChatMessages(notes):`<div class="chat-empty"><div class="chat-empty-icon">💬</div><strong>No messages yet</strong><span>Say hello to the farm.</span></div>`}
     </section>
 
     <section class="chat-composer">
       <form id="chatForm" class="chat-compose-box">
-        <textarea id="chatText" rows="2" maxlength="500" placeholder="Message or photo caption"></textarea>
         <div class="chat-photo-preview" id="chatPhotoPreview" hidden></div>
         <div class="composer-row">
-          <label class="photo-button" id="chatPhotoLabel"><span>📷 Photo</span><input id="chatPhotoInput" type="file" accept="image/*"></label>
-          <button class="primary small" id="chatSendBtn" type="submit">Send</button>
+          <label class="photo-button" id="chatPhotoLabel" aria-label="Add photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3v10.5H4z"/><circle cx="12" cy="13.3" r="3.3"/></svg><input id="chatPhotoInput" type="file" accept="image/*"></label>
+          <textarea id="chatText" rows="1" maxlength="500" placeholder="Message"></textarea>
+          <button class="chat-send" id="chatSendBtn" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
         </div>
       </form>
     </section>
@@ -1559,6 +1588,14 @@ function renderChat(){
   hydrateChatPhotos(document);
   document.querySelectorAll("[data-chat-photo-id]").forEach(btn=>{btn.onclick=()=>{const n=state.notes.find(x=>String(x.id)===String(btn.dataset.chatPhotoId));if(n)openPhotoViewer(n)}});
   document.querySelectorAll("[data-message-menu]").forEach(btn=>{btn.onclick=()=>showMessageMenu(btn.dataset.messageMenu)});
+  document.querySelectorAll(".message-bubble[data-message-id]").forEach(bubble=>{
+    // Press and hold a message to open its options, like other chat apps.
+    let timer=null;
+    const cancel=()=>{clearTimeout(timer);timer=null};
+    bubble.addEventListener("touchstart",()=>{cancel();timer=setTimeout(()=>{timer=null;navigator.vibrate?.(10);showMessageMenu(bubble.dataset.messageId)},550)},{passive:true});
+    ["touchend","touchmove","touchcancel"].forEach(ev=>bubble.addEventListener(ev,cancel,{passive:true}));
+    bubble.addEventListener("contextmenu",e=>{e.preventDefault();showMessageMenu(bubble.dataset.messageId)});
+  });
   document.querySelectorAll("[data-chat-cow]").forEach(btn=>{btn.onclick=()=>{
     const cow=state.cows.find(c=>String(c.id)===String(btn.dataset.chatCow));
     if(!cow)return;
@@ -1696,18 +1733,20 @@ function openPhotoViewer(message){
 function setupChatComposer(){
   const form=document.getElementById("chatForm"),input=document.getElementById("chatText"),btn=document.getElementById("chatSendBtn"),photoInput=document.getElementById("chatPhotoInput"),photoLabel=document.getElementById("chatPhotoLabel"),preview=document.getElementById("chatPhotoPreview");
   let previewUrl=null;
+  const grow=()=>{input.style.height="auto";input.style.height=Math.min(input.scrollHeight,120)+"px";form.classList.toggle("has-content",!!input.value.trim()||!!pendingPhoto)};
+  input.addEventListener("input",grow);
   const clearPreview=()=>{
     if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null}
     pendingPhoto=null;
     photoInput.value="";
     preview.hidden=true;preview.innerHTML="";
     photoLabel.classList.remove("is-preparing");
-    photoLabel.querySelector("span").textContent="📷 Photo";
+    
   };
   photoInput.onchange=async()=>{
     const chosen=photoInput.files?.[0];
     if(!chosen){clearPreview();return}
-    photoLabel.classList.add("is-preparing");photoLabel.querySelector("span").textContent="Preparing…";btn.disabled=true;
+    photoLabel.classList.add("is-preparing");btn.disabled=true;
     try{
       const prepared=await prepareChatPhoto(chosen);
       pendingPhoto=prepared;
@@ -1715,19 +1754,20 @@ function setupChatComposer(){
       previewUrl=URL.createObjectURL(prepared);
       preview.innerHTML=`<div class="chat-photo-preview-card"><img src="${attr(previewUrl)}" alt="Photo ready to send"><div><strong>Photo ready</strong><span>${Math.max(1,Math.round(prepared.size/1024))} KB</span></div><button type="button" class="icon-button chat-photo-remove" aria-label="Remove photo">×</button></div>`;
       preview.hidden=false;
-      preview.querySelector(".chat-photo-remove").onclick=clearPreview;
+      preview.querySelector(".chat-photo-remove").onclick=()=>{clearPreview();grow()};
+      grow();
     }catch(err){
       clearPreview();
       alert(err.message||"Could not prepare that photo.");
     }finally{
-      photoLabel.classList.remove("is-preparing");photoLabel.querySelector("span").textContent="📷 Photo";btn.disabled=false;
+      photoLabel.classList.remove("is-preparing");btn.disabled=false;
     }
   };
   form.onsubmit=async e=>{
     e.preventDefault();
     const text=input.value.trim();
     if(!text&&!pendingPhoto)return;
-    btn.disabled=true;btn.textContent=pendingPhoto?"Uploading…":"Sending…";photoInput.disabled=true;
+    btn.disabled=true;btn.classList.add("is-sending");photoInput.disabled=true;
     try{
       let response;
       if(pendingPhoto){
@@ -1744,7 +1784,7 @@ function setupChatComposer(){
       state.notes.push({id:m.id,authUserId:m.auth_user_id||"",user:m.display_name||state.currentUser||"User",timestamp:m.created_at,text:m.message_text||"",photo:m.photo_url||null,shared:true});
       if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null}
       pendingPhoto=null;saveState();renderChat();
-    }catch(err){alert(`Could not send message. ${err.message}`);btn.disabled=false;btn.textContent="Send";photoInput.disabled=false}
+    }catch(err){alert(`Could not send message. ${err.message}`);btn.disabled=false;btn.classList.remove("is-sending");photoInput.disabled=false}
   };
 }
 
