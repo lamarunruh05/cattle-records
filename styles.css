@@ -1613,3 +1613,121 @@ body.home-layout .home-screen .home-card-row .chat-preview-date{margin:0;font-si
 }
 .herd-score-table thead th{position:sticky;top:0;z-index:2}
 .herd-score-table thead th:first-child{left:0;z-index:3}
+
+/* ===== V74 — look refresh: one palette, serif titles, line icons ===== */
+:root{
+  --ink:#1c3527;
+  --green:#2c553e;
+  --green-deep:#173d2a;
+  --green-soft:#dde7dc;
+  --gold:#d9954a;
+  --gold-soft:#f6e6cf;
+  --paper:#fffaf2;
+  --paper-line:rgba(91,75,55,.14);
+  --card-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 8px 22px rgba(86,67,42,.09);
+  --serif:Georgia,"Iowan Old Style","Times New Roman",serif;
+}
+body{color:var(--ink);-webkit-font-smoothing:antialiased}
+svg{stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* Page titles share the home page's ranch serif */
+.page-title{font-family:var(--serif);font-weight:800;letter-spacing:-.025em;color:var(--green-deep)}
+.eyebrow{color:#8a7a62;letter-spacing:.14em}
+h2{color:var(--green-deep)}
+
+/* Round back / menu buttons */
+.back-title>.icon-button,.cow-fixed-top>.icon-button,.topbar>.icon-button{
+  width:42px;min-width:42px;height:42px;min-height:42px;border-radius:50%;
+  background:rgba(255,250,242,.8);border:1px solid var(--paper-line);
+  color:var(--green-deep);font-size:1.15rem;box-shadow:0 3px 10px rgba(86,67,42,.07);
+  display:grid;place-items:center;
+}
+.icon-button svg{width:22px;height:22px}
+.home-screen .icon-button{margin-top:22px}
+button:active{transform:scale(.98)}
+
+/* Buttons */
+.primary{background:linear-gradient(180deg,#36654a,var(--green));box-shadow:0 6px 14px rgba(44,85,62,.22)}
+.soft,.cattle-header-actions .soft,#ownersBtn{background:var(--green-soft);color:var(--green)}
+
+/* Home cards: line icons in a soft tile */
+.home-screen .home-card{background:rgba(255,250,242,.96);border:1px solid rgba(255,255,255,.7);box-shadow:var(--card-shadow)}
+.home-screen .home-card-icon,body.home-layout .home-screen .home-card-icon{
+  background:linear-gradient(145deg,#e4ecdf,#d3e0d0);color:var(--green);
+}
+.home-card-icon svg{width:58%;height:58%}
+#openPasture .home-card-icon{background:linear-gradient(145deg,#f8ead3,#f0dbb9);color:#8a5a24}
+#openChat .home-card-icon{background:linear-gradient(145deg,#e3edf0,#d2e3e8);color:#315f68}
+#openLists .home-card-icon{background:linear-gradient(145deg,#ece6f0,#e0d8e6);color:#5b4a6b}
+.home-screen .chevron{color:#a89a84}
+
+/* Search field with a real magnifier */
+.search-icon{display:grid;place-items:center;left:15px;color:#8a7a62}
+.search-icon svg{width:19px;height:19px}
+.search-wrap input{padding-left:44px}
+
+/* Cattle tiles: colour strip shows this year's status at a glance */
+.cattle-number{
+  border:1px solid var(--paper-line);
+  background:linear-gradient(180deg,#fffcf6,#f8f0e3);
+  box-shadow:0 4px 12px rgba(86,67,42,.07);overflow:hidden;
+}
+.cattle-number::before{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:transparent}
+.cattle-number.calved::before{background:#5f9b6d}
+.cattle-number.open::before{background:var(--gold)}
+.cattle-number.dead::before{background:var(--danger)}
+.cattle-brand{font-family:var(--serif);font-weight:800;color:var(--green-deep);font-size:1.15rem}
+.cattle-number.open .cattle-calving{color:#a26a2a}
+.cattle-number.dead::after{display:none}
+.cattle-number.dead{background:linear-gradient(180deg,#fff8f5,#f6e4de)}
+.cattle-number.dead .cattle-calving{color:var(--danger)}
+
+/* Cow page */
+.cow-head .brand-number,.brand-number{font-family:var(--serif);color:var(--green-deep)}
+.calf-card{border-left:4px solid #5f9b6d}
+.calf-date{font-family:var(--serif)}
+
+/* Cards and lists everywhere get the same paper surface */
+.cow-list-card,.list-cow-open,.pasture-item,.calf-card,.cow-head,.modal-card,.activity-item,.farm-user-card{
+  border-color:var(--paper-line);box-shadow:var(--card-shadow)
+}
+.cow-list-card strong{font-family:var(--serif);font-size:1.02rem;color:var(--green-deep)}
+
+/* Scorecard tiles */
+.score-summary-card{border:0}
+.score-summary-card strong{font-family:var(--serif);font-size:1.45rem;color:var(--green-deep)}
+
+/* Bottom sheets get a grab handle and a warm surface */
+.modal-backdrop{background:rgba(23,35,26,.45);backdrop-filter:blur(2px)}
+.modal{background:#f3ebdd;box-shadow:0 -10px 30px rgba(0,0,0,.18);padding-top:26px;position:relative}
+.modal::before{content:"";position:absolute;top:9px;left:50%;width:40px;height:5px;margin-left:-20px;border-radius:9px;background:rgba(91,75,55,.25)}
+
+/* Account menu as a tidy settings list */
+.farm-menu{gap:0;margin-top:10px;border:1px solid var(--paper-line);border-radius:16px;overflow:hidden;background:#fff}
+.farm-menu .soft{
+  display:flex;justify-content:space-between;align-items:center;width:100%;
+  border-radius:0;min-height:52px;padding:0 16px;background:#fff;color:var(--ink);
+  font-weight:650;text-align:left;border-bottom:1px solid var(--paper-line)
+}
+.farm-menu .soft::after{content:"›";color:#b3a68f;font-size:1.3rem}
+.farm-menu .soft:last-child{border-bottom:0}
+.farm-menu .menu-logout{color:var(--danger)}
+.farm-menu .menu-logout::after{content:""}
+
+/* Sign-in screens sit on the ranch picture */
+.auth-screen{
+  background:
+    linear-gradient(180deg,rgba(234,212,176,.55),rgba(23,40,28,.35)),
+    url("ranch-scene.jpg") 20% bottom/cover no-repeat;
+  min-height:100dvh;
+}
+.auth-card{
+  background:rgba(255,250,242,.94);backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,.7);box-shadow:0 20px 50px rgba(30,40,30,.25);
+}
+.auth-logo{display:block;width:64px;height:64px;border-radius:16px;margin:0 0 16px;box-shadow:0 6px 16px rgba(23,61,42,.25)}
+.auth-card h1{font-family:var(--serif);color:var(--green-deep);letter-spacing:-.03em}
+
+/* Chat */
+.message-row.me .message-bubble{background:#dbe8da}
+.message-row:not(.me) .message-bubble{background:#fffaf2;border-color:var(--paper-line)}

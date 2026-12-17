@@ -1,13 +1,16 @@
-const CACHE_NAME="cattle-records-shell-v73";
+const CACHE_NAME="cattle-records-shell-v74";
 const SHELL=[
   "./index.html",
-  "./styles.css?v=72",
-  "./app.js?v=73",
-  "./manifest.webmanifest?v=54",
+  "./styles.css?v=74",
+  "./app.js?v=74",
+  "./manifest.webmanifest?v=55",
   "./ranch-scene.jpg",
   "./icon-192.png",
   "./icon-512.png",
-  "./apple-touch-icon.png"
+  "./apple-touch-icon.png",
+  "./icon-maskable-192.png",
+  "./icon-maskable-512.png",
+  "./favicon.png"
 ];
 
 self.addEventListener("install",event=>{
