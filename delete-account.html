@@ -4,13 +4,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#1f4430" />
-  <title>Delete your account - Cattle Records</title>
+  <title data-pt="Apagar sua conta - Cattle Records">Delete your account - Cattle Records</title>
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="legal.css" />
 </head>
 <body>
 <main>
-  <header><img src="icon-192.png" alt="" /><a href="./">Cattle Records</a></header>
+  <header><img src="icon-192.png" alt="" /><a href="./">Cattle Records</a><button id="languageButton" type="button">Português</button></header>
+  <article lang="en">
   <h1>Delete your account</h1>
   <p>You can delete your Cattle Records account here, or in the app under <strong>Menu &rarr; Privacy &amp; account &rarr; Delete account</strong>.</p>
 
@@ -22,15 +23,30 @@
     <li>If you are the only person on your farm, the farm and all its records</li>
   </ul>
   <p>This happens right away and can't be undone. If you are the only admin, another member becomes admin.</p>
+  </article>
+  <article lang="pt-BR" hidden>
+  <h1>Apagar sua conta</h1>
+  <p>Você pode apagar sua conta do Cattle Records aqui, ou no app em <strong>Menu &rarr; Privacidade e conta &rarr; Apagar conta</strong>.</p>
+
+  <h2>O que é apagado</h2>
+  <ul>
+    <li>Seu acesso: nome, e-mail e senha</li>
+    <li>Suas mensagens, fotos e configurações de notificação</li>
+    <li>Seu nome nos registros que você cadastrou. A fazenda fica com os registros de gado para os outros membros.</li>
+    <li>Se você for a única pessoa da fazenda, a fazenda e todos os registros</li>
+  </ul>
+  <p>Isso acontece na hora e não pode ser desfeito. Se você for o único administrador, outro membro vira administrador.</p>
+  </article>
 
   <form id="deleteForm">
-    <label>Email<input id="email" type="email" autocomplete="email" required /></label>
-    <label>Password<input id="password" type="password" autocomplete="current-password" required /></label>
-    <label class="check"><input type="checkbox" required /><span>I understand that this can't be undone.</span></label>
-    <button id="submit" type="submit">Delete my account</button>
+    <label><span data-pt="E-mail">Email</span><input id="email" type="email" autocomplete="email" required /></label>
+    <label><span data-pt="Senha">Password</span><input id="password" type="password" autocomplete="current-password" required /></label>
+    <label class="check"><input type="checkbox" required /><span data-pt="Entendo que isso não pode ser desfeito.">I understand that this can't be undone.</span></label>
+    <button id="submit" type="submit" data-pt="Apagar minha conta">Delete my account</button>
     <p id="result" role="status"></p>
   </form>
-  <p style="margin-top:16px">Forgot your password? <a href="./">Open the app</a> and choose "Forgot password?". If you can't sign in, write to <span class="contact"></span> from the email address on your account.</p>
+  <p lang="en" class="after-form">Forgot your password? <a href="./">Open the app</a> and choose "Forgot password?". If you can't sign in, write to <span class="contact"></span> from the email address on your account.</p>
+  <p lang="pt-BR" class="after-form" hidden>Esqueceu a senha? <a href="./">Abra o app</a> e escolha "Esqueceu a senha?". Se não conseguir entrar, escreva para <span class="contact"></span> usando o e-mail da sua conta.</p>
 </main>
 <script src="legal.js"></script>
 <script type="module">
@@ -38,23 +54,25 @@
   const API_BASE="https://cattle-records-api.greenbridge.workers.dev";
   const auth=createAuthClient("https://ep-lively-breeze-acpy4xfq.neonauth.sa-east-1.aws.neon.tech/neondb/auth");
   const form=document.getElementById("deleteForm"),button=document.getElementById("submit"),result=document.getElementById("result");
+  const say=(en,pt)=>document.documentElement.lang==="pt-BR"?pt:en;
+  const problem=(en,pt)=>Object.assign(new Error(en),{shown:say(en,pt)});
   form.onsubmit=async event=>{
     event.preventDefault();
-    button.disabled=true;button.textContent="Deleting…";result.textContent="";
+    button.disabled=true;button.textContent=say("Deleting…","Apagando…");result.textContent="";
     try{
       const signIn=await auth.signIn.email({email:document.getElementById("email").value.trim(),password:document.getElementById("password").value});
-      if(signIn?.error)throw new Error(signIn.error.message||"Email or password was not accepted.");
+      if(signIn?.error)throw problem("Email or password was not accepted.","E-mail ou senha incorretos.");
       const token=(await auth.getSession())?.data?.session?.token;
-      if(!token)throw new Error("Could not check your password. Please try again.");
+      if(!token)throw problem("Could not check your password. Please try again.","Não foi possível verificar sua senha. Tente de novo.");
       const response=await fetch(`${API_BASE}/account-delete`,{method:"POST",headers:{Authorization:`Bearer ${token}`}});
       const data=await response.json().catch(()=>({}));
-      if(!response.ok||!data.ok)throw new Error("Nothing was deleted. Please try again.");
+      if(!response.ok||!data.ok)throw problem("Nothing was deleted. Please try again.","Nada foi apagado. Tente de novo.");
       try{localStorage.removeItem("cattleRecordsDeviceLogin");localStorage.removeItem("cattleRecordsPrototypeV2");localStorage.removeItem("cattleRecordsTerms");await auth.signOut()}catch{}
       [...form.children].forEach(el=>{if(el!==result)el.remove()});
-      result.className="done";result.textContent="Your account has been deleted.";
+      result.className="done";result.textContent=say("Your account has been deleted.","Sua conta foi apagada.");
     }catch(err){
-      result.className="error";result.textContent=err.message||"Could not delete the account.";
-      button.disabled=false;button.textContent="Delete my account";
+      result.className="error";result.textContent=err.shown||say("Could not delete the account. Check your internet and try again.","Não foi possível apagar a conta. Verifique a internet e tente de novo.");
+      button.disabled=false;button.textContent=say("Delete my account","Apagar minha conta");
     }
   };
 </script>

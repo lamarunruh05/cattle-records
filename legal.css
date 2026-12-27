@@ -19,3 +19,7 @@ button{font:inherit;font-weight:700;min-height:48px;border:0;border-radius:13px;
 button:disabled{opacity:.6}
 #result{margin:0;font-weight:650}
 .error{color:#9e453b}.done{color:#285d3e}
+[hidden]{display:none!important}
+header a{flex:1}
+#languageButton{min-height:40px;padding:7px 16px;border-radius:99px;background:#dfeadf;color:#2f5d45;font-size:.9rem}
+.after-form{margin-top:16px}

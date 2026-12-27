@@ -1,10 +1,12 @@
-const CACHE_NAME="cattle-records-shell-v76";
+const CACHE_NAME="cattle-records-shell-v77";
 const SHELL=[
   "./index.html",
-  "./styles.css?v=76",
-  "./app.js?v=76",
-  "./manifest.webmanifest?v=76",
+  "./styles.css?v=77",
+  "./app.js?v=77",
+  "./i18n.js?v=77",
+  "./manifest.webmanifest?v=77",
   "./ranch-scene.jpg",
+  "./ranch-scene-pt.jpg",
   "./icon-192.png",
   "./icon-512.png",
   "./apple-touch-icon.png",
@@ -92,19 +94,36 @@ self.addEventListener("fetch",event=>{
 });
 
 
+// The app saves its language here (see i18n.js) so notifications can match it.
+async function appLanguage(){
+  try{
+    const saved=await (await caches.open("cattle-records-settings")).match("./language");
+    if(saved)return await saved.text();
+  }catch{}
+  return /^pt/i.test(self.navigator?.language||"")?"pt":"en";
+}
+
 self.addEventListener("push",event=>{
   let data={};
-  try{data=event.data?event.data.json():{}}catch{data={body:event.data?event.data.text():"New Farm Chat message"}}
-  const title=data.title||"Farm Chat";
-  const options={
-    body:data.body||"New message in Farm Chat",
-    tag:data.tag||"farm-chat",
-    icon:"./icon-192.png",
-    badge:"./icon-192.png",
-    data:data.data||{url:"./?open=chat"},
-    renotify:true
-  };
-  event.waitUntil(self.registration.showNotification(title,options));
+  try{data=event.data?event.data.json():{}}catch{data={body:event.data?event.data.text():""}}
+  event.waitUntil((async()=>{
+    let title=data.title||"Farm Chat";
+    let body=data.body||"New message in Farm Chat";
+    if(await appLanguage()==="pt"){
+      title=title.replace(/Farm Chat$/,"Chat da Fazenda");
+      if(!data.body)body="Nova mensagem no chat";
+      else if(body==="Sent a photo")body="Enviou uma foto";
+      else body=body.replace(/^Photo: /,"Foto: ");
+    }
+    await self.registration.showNotification(title,{
+      body,
+      tag:data.tag||"farm-chat",
+      icon:"./icon-192.png",
+      badge:"./icon-192.png",
+      data:data.data||{url:"./?open=chat"},
+      renotify:true
+    });
+  })());
 });
 
 self.addEventListener("notificationclick",event=>{

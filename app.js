@@ -1,7 +1,9 @@
+import { $t, $T, isPortuguese, dateLocale, setLanguage, applyLanguage, historyText } from "./i18n.js?v=77";
 import { createAuthClient } from "https://esm.sh/@neondatabase/auth@0.5.0-beta?bundle";
 
 const NEON_AUTH_URL="https://ep-lively-breeze-acpy4xfq.neonauth.sa-east-1.aws.neon.tech/neondb/auth";
 const authClient=createAuthClient(NEON_AUTH_URL);
+applyLanguage();
 let authSession=null;
 let deferredInstallPrompt=null;
 const isStandalone=()=>window.matchMedia?.("(display-mode: standalone)")?.matches||window.navigator.standalone===true;
@@ -50,7 +52,7 @@ async function syncOwnersFromNeon({rerender=false}={}){
     try{
       const response=await apiFetch("/api/owners",{headers:{Accept:"application/json"},cache:"no-store"});
       const data=await response.json();
-      if(!response.ok||!data.ok||!Array.isArray(data.owners))throw new Error(data.error||data.message||"Could not load owners");
+      if(!response.ok||!data.ok||!Array.isArray(data.owners))throw new Error(data.error||data.message||$t("Could not load owners"));
       state.owners=data.owners.map(o=>({id:o.id,name:String(o.name)}));
       saveState();
       if(rerender&&view.page!=="login")render();
@@ -69,7 +71,7 @@ async function ensureOwnerByName(name){
   const response=await apiFetch("/api/owners",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:clean})});
   const data=await response.json();
   if(response.status===409){await syncOwnersFromNeon();return state.owners.find(o=>o.name.toLowerCase()===clean.toLowerCase())||null}
-  if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not save owner");
+  if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not save owner"));
   owner={id:data.owner.id,name:String(data.owner.name)};state.owners.push(owner);saveState();return owner;
 }
 async function syncCowsFromNeon({rerender=true}={}){
@@ -82,8 +84,8 @@ async function syncCowsFromNeon({rerender=true}={}){
         apiFetch("/api/calves",{headers:{Accept:"application/json"},cache:"no-store"})
       ]);
       const [cowsData,calvesData]=await Promise.all([cowsResponse.json(),calvesResponse.json()]);
-      if(!cowsResponse.ok||!cowsData.ok||!Array.isArray(cowsData.cows))throw new Error(cowsData.error||cowsData.message||"Could not load cattle");
-      if(!calvesResponse.ok||!calvesData.ok||!Array.isArray(calvesData.calves))throw new Error(calvesData.error||calvesData.message||"Could not load calves");
+      if(!cowsResponse.ok||!cowsData.ok||!Array.isArray(cowsData.cows))throw new Error(cowsData.error||cowsData.message||$t("Could not load cattle"));
+      if(!calvesResponse.ok||!calvesData.ok||!Array.isArray(calvesData.calves))throw new Error(calvesData.error||calvesData.message||$t("Could not load calves"));
       const localById=new Map(state.cows.map(c=>[String(c.id),c]));
       const localByBrand=new Map(state.cows.map(c=>[String(c.brand).trim().toLowerCase(),c]));
       const calvesByCow=new Map();
@@ -148,7 +150,7 @@ function ensureDeviceLogin(session){
     try{
       const token=session?.session?.token;
       if(!token)return;
-      const response=await fetch(`${API_BASE}/api/device-login`,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify({device_label:navigator.userAgent.slice(0,120)})});
+      const response=await fetch(`${API_BASE}/api/device-login`,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json",Authorization:$T`Bearer ${token}`},body:JSON.stringify({device_label:navigator.userAgent.slice(0,120)})});
       const data=await response.json().catch(()=>({}));
       if(response.ok&&data.ok&&data.token){
         localStorage.setItem(DEVICE_LOGIN_KEY,JSON.stringify({token:data.token,userId:String(session.user.id),name:session.user.name||data.user?.name||"",email:session.user.email||data.user?.email||""}));
@@ -162,13 +164,13 @@ async function getAuthSession(){
   if(device)return deviceSession(device);
   let result;
   try{result=await authClient.getSession();}
-  catch(err){throw new Error(`SESSION CHECK failed: ${err?.message||err}`);}
-  if(result?.error)throw new Error(`SESSION CHECK failed: ${result.error.message||"Could not read authentication session"}`);
+  catch(err){throw new Error($T`SESSION CHECK failed: ${err?.message||err}`);}
+  if(result?.error)throw new Error($T`SESSION CHECK failed: ${result.error.message||$t("Could not read authentication session")}`);
   return result?.data||null;
 }
 function authHeaderFor(session,token){
-  if(session?.device){const d=getDeviceLogin();if(d)return `Device ${d.token}`}
-  return `Bearer ${token}`;
+  if(session?.device){const d=getDeviceLogin();if(d)return $T`Device ${d.token}`}
+  return $T`Bearer ${token}`;
 }
 async function getAuthToken(session=null){
   // Neon Auth injects the signed JWT into data.session.token on getSession().
@@ -176,18 +178,18 @@ async function getAuthToken(session=null){
   let current=session;
   if(!current){
     try{current=await getAuthSession();}
-    catch(err){throw new Error(`JWT SESSION READ failed: ${err?.message||err}`);}
+    catch(err){throw new Error($T`JWT SESSION READ failed: ${err?.message||err}`);}
   }
   if(current?.device)return "device";
   const token=current?.session?.token;
   if(!(typeof token==="string"&&token.trim())){
-    throw new Error("JWT SESSION TOKEN missing: signed-in session has no session.token.");
+    throw new Error($t("JWT SESSION TOKEN missing: signed-in session has no session.token."));
   }
   return token.trim();
 }
 async function refreshAuthSession(){
   const fresh=await getAuthSession();
-  if(!fresh?.user)throw new Error("Your sign-in session has expired. Please sign in again.");
+  if(!fresh?.user)throw new Error($t("Your sign-in session has expired. Please sign in again."));
   authSession=fresh;
   return fresh;
 }
@@ -232,10 +234,10 @@ async function syncCowListsFromNeon({rerender=false}={}){
     try{
       const response=await apiFetch("/api/lists",{headers:{Accept:"application/json"},cache:"no-store"});
       const data=await response.json();
-      if(!response.ok||!data.ok||!Array.isArray(data.lists))throw new Error(data.error||data.message||"Could not load lists");
+      if(!response.ok||!data.ok||!Array.isArray(data.lists))throw new Error(data.error||data.message||$t("Could not load lists"));
       cowLists=data.lists.map(list=>({
         id:list.id,
-        name:String(list.name||"Untitled list"),
+        name:String(list.name||$t("Untitled list")),
         createdBy:list.created_by||null,
         createdByName:list.created_by_name||"",
         createdAt:list.created_at||null,
@@ -255,7 +257,7 @@ async function syncCowListsFromNeon({rerender=false}={}){
     }catch(err){
       console.error("Could not sync cow lists from Neon",err);
       cowListsLoaded=true;
-      cowListsError=err?.message||"Could not load lists";
+      cowListsError=err?.message||$t("Could not load lists");
       if(rerender&&["lists","listDetail"].includes(view.page))render();
       return false;
     }finally{cowListsSyncInFlight=null}
@@ -265,17 +267,17 @@ async function syncCowListsFromNeon({rerender=false}={}){
 function cowListById(id){return cowLists.find(list=>String(list.id)===String(id))||null}
 async function createCowList(name){
   const clean=String(name||"").trim();
-  if(!clean)throw new Error("List name is required");
+  if(!clean)throw new Error($t("List name is required"));
   const response=await apiFetch("/api/lists",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:clean})});
   const data=await response.json().catch(()=>({}));
-  if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not create list");
+  if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not create list"));
   await syncCowListsFromNeon({rerender:false});
   return cowListById(data.list?.id)||data.list;
 }
 async function addCowToList(listId,cowId){
   const response=await apiFetch(`/api/lists/${encodeURIComponent(listId)}/cows`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cow_id:cowId})});
   const data=await response.json().catch(()=>({}));
-  if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not add cow to list");
+  if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not add cow to list"));
   await syncCowListsFromNeon({rerender:false});
   return data;
 }
@@ -288,7 +290,7 @@ async function verifyFarmAccess(){
     farmAccessStatus=response.status;
     if(response.ok&&data.ok)return true;
     if(response.status===401||response.status===403)return false;
-    throw new Error(data.error||data.message||"Could not verify farm access");
+    throw new Error(data.error||data.message||$t("Could not verify farm access"));
   }catch(err){
     if(String(err?.message||"").includes("No farm access"))return false;
     throw err;
@@ -300,7 +302,7 @@ async function probeAdminAccess(){
     const response=await apiFetch("/api/members",{cache:"no-store"});
     const data=await response.json().catch(()=>({}));
     if(response.status===403){adminAccess=false;farmMembers=[];farmMembersCurrentUserId="";return false}
-    if(!response.ok||!data.ok||!Array.isArray(data.members))throw new Error(data.error||data.message||"Could not check admin access");
+    if(!response.ok||!data.ok||!Array.isArray(data.members))throw new Error(data.error||data.message||$t("Could not check admin access"));
     adminAccess=true;
     farmMembers=data.members;
     farmMembersCurrentUserId=String(data.current_user_id||"");
@@ -320,12 +322,12 @@ async function syncAdminFromNeon({rerender=true}={}){
       const membersData=await membersResponse.json().catch(()=>({}));
       if(membersResponse.status===403){
         adminAccess=false;adminLoaded=true;farmMembers=[];farmInvites=[];
-        throw new Error("Admin access required");
+        throw new Error($t("Admin access required"));
       }
-      if(!membersResponse.ok||!membersData.ok||!Array.isArray(membersData.members))throw new Error(membersData.error||membersData.message||"Could not load farm users");
+      if(!membersResponse.ok||!membersData.ok||!Array.isArray(membersData.members))throw new Error(membersData.error||membersData.message||$t("Could not load farm users"));
       const invitesResponse=await apiFetch("/api/invites",{cache:"no-store"});
       const invitesData=await invitesResponse.json().catch(()=>({}));
-      if(!invitesResponse.ok||!invitesData.ok||!Array.isArray(invitesData.invites))throw new Error(invitesData.error||invitesData.message||"Could not load invites");
+      if(!invitesResponse.ok||!invitesData.ok||!Array.isArray(invitesData.invites))throw new Error(invitesData.error||invitesData.message||$t("Could not load invites"));
       adminAccess=true;
       farmMembers=membersData.members;
       farmMembersCurrentUserId=String(membersData.current_user_id||"");
@@ -340,7 +342,7 @@ async function syncAdminFromNeon({rerender=true}={}){
     }catch(err){
       console.error("Could not sync farm users",err);
       adminLoaded=true;
-      adminError=err?.message||"Could not load farm users";
+      adminError=err?.message||$t("Could not load farm users");
       if(rerender&&view.page==="adminUsers")renderAdminUsers();
       return false;
     }finally{adminSyncInFlight=null}
@@ -368,7 +370,7 @@ async function copyText(text){
 }
 async function shareInviteLink(token,farmName=state.farmName){
   const url=makeInviteUrl(token);
-  const shareData={title:`Join ${farmName||"our farm"}`,text:`Join ${farmName||"our farm"} in Cattle Records.`,url};
+  const shareData={title:$T`Join ${farmName||$t("our farm")}`,text:$T`Join ${farmName||$t("our farm")} in Cattle Records.`,url};
   if(navigator.share){
     try{await navigator.share(shareData);return "shared"}
     catch(err){if(err?.name==="AbortError")return "cancelled"}
@@ -383,14 +385,14 @@ async function syncActivityFromNeon({rerender=true}={}){
     try{
       const response=await apiFetch("/api/activity",{headers:{Accept:"application/json"},cache:"no-store"});
       const data=await response.json();
-      if(!response.ok||!data.ok||!Array.isArray(data.activity))throw new Error(data.error||data.message||"Could not load activity");
+      if(!response.ok||!data.ok||!Array.isArray(data.activity))throw new Error(data.error||data.message||$t("Could not load activity"));
       activityEntries=data.activity.map(item=>({
         id:item.id,
-        user:item.display_name||"User",
+        user:item.display_name||$t("User"),
         entityType:item.entity_type||"record",
         entityId:item.entity_id||null,
         action:item.action||"updated",
-        description:item.description||"Farm record changed",
+        description:item.description||$t("Farm record changed"),
         details:item.details||null,
         createdAt:item.created_at
       }));
@@ -401,7 +403,7 @@ async function syncActivityFromNeon({rerender=true}={}){
     }catch(err){
       console.error("Could not sync activity from Neon",err);
       activityLoaded=true;
-      activityError=err?.message||"Could not load activity";
+      activityError=err?.message||$t("Could not load activity");
       if(rerender&&view.page==="activity")renderActivity();
       return false;
     }finally{activitySyncInFlight=null}
@@ -424,7 +426,7 @@ async function getChatPhotoUrl(messageId){
   const load=(async()=>{
     const response=await apiFetch(`/api/media/${encodeURIComponent(id)}`,{cache:"no-store"});
     if(!response.ok){
-      let detail="Could not load photo";
+      let detail=$t("Could not load photo");
       try{const data=await response.json();detail=data.error||data.message||detail}catch{}
       throw new Error(detail);
     }
@@ -457,13 +459,13 @@ function hydrateChatPhotos(root=document){
       if(wrap){
         wrap.classList.add("photo-error");
         const loading=wrap.querySelector(".chat-photo-loading");
-        if(loading)loading.textContent="Photo unavailable";
+        if(loading)loading.textContent=$t("Photo unavailable");
       }
     });
   });
 }
 async function prepareChatPhoto(file){
-  if(!file||!String(file.type||"").startsWith("image/"))throw new Error("Please choose an image.");
+  if(!file||!String(file.type||"").startsWith("image/"))throw new Error($t("Please choose an image."));
   const allowed=new Set(["image/jpeg","image/png","image/webp"]);
   const maxBytes=8*1024*1024;
   const maxDimension=1800;
@@ -481,15 +483,15 @@ async function prepareChatPhoto(file){
     const ctx=canvas.getContext("2d",{alpha:false});
     ctx.drawImage(bitmap,0,0,width,height);
     bitmap.close?.();
-    const toJpeg=quality=>new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("Could not prepare photo")),"image/jpeg",quality));
+    const toJpeg=quality=>new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error($t("Could not prepare photo"))),"image/jpeg",quality));
     let blob=await toJpeg(.82);
     if(blob.size>maxBytes)blob=await toJpeg(.68);
-    if(blob.size>maxBytes)throw new Error("Photo is still larger than 8 MB after compression.");
+    if(blob.size>maxBytes)throw new Error($t("Photo is still larger than 8 MB after compression."));
     if(allowed.has(file.type)&&file.size<=maxBytes&&file.size<=blob.size)return file;
     return new File([blob],`farm-photo-${Date.now()}.jpg`,{type:"image/jpeg"});
   }catch(err){
     if(allowed.has(file.type)&&file.size>0&&file.size<=maxBytes)return file;
-    throw new Error(err?.message||"This image format could not be prepared. Try a JPEG, PNG, or WebP photo.");
+    throw new Error(err?.message||$t("This image format could not be prepared. Try a JPEG, PNG, or WebP photo."));
   }
 }
 function authDisplayName(session){
@@ -498,36 +500,36 @@ function authDisplayName(session){
 async function testWorkerAuth(session=null){
   if(!session)session=await getAuthSession();
   const token=await getAuthToken(session);
-  if(!token)throw new Error("Neon Auth did not return a JWT for this session.");
+  if(!token)throw new Error($t("Neon Auth did not return a JWT for this session."));
   let response;
   try{
     response=await fetch(`${API_BASE}/auth-test`,{
       headers:{Accept:"application/json",Authorization:authHeaderFor(session,token)},
       cache:"no-store"
     });
-  }catch(err){throw new Error(`WORKER /auth-test failed to connect: ${err?.message||err}`);}
+  }catch(err){throw new Error($T`WORKER /auth-test failed to connect: ${err?.message||err}`);}
   const data=await response.json().catch(()=>({}));
   if(response.status===401&&session?.device){
     clearDeviceLogin();
-    const err=new Error("This phone was signed out. Please sign in again.");
+    const err=new Error($t("This phone was signed out. Please sign in again."));
     err.deviceRevoked=true;
     throw err;
   }
-  if(!response.ok||!data.ok)throw new Error(`WORKER /auth-test returned HTTP ${response.status}: ${data.error||data.message||"No error message"}`);
+  if(!response.ok||!data.ok)throw new Error($T`WORKER /auth-test returned HTTP ${response.status}: ${data.error||data.message||$t("No error message")}`);
   return data;
 }
 
 function renderInviteLoading(){
-  usePage(`<main class="screen auth-screen"><section class="auth-card auth-loading-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Cattle Records</p><h1>Opening invitation…</h1><p class="muted">Checking your farm invitation.</p><div class="auth-loading-dots" aria-label="Loading"><span></span><span></span><span></span></div></section></main>`);
+  usePage($T`<main class="screen auth-screen"><section class="auth-card auth-loading-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Cattle Records</p><h1>Opening invitation…</h1><p class="muted">Checking your farm invitation.</p><div class="auth-loading-dots" aria-label="Loading"><span></span><span></span><span></span></div></section></main>`);
 }
 async function loadInviteInfo(token){
   const response=await publicApiFetch(`/invite-info?token=${encodeURIComponent(token)}`,{cache:"no-store"});
   const data=await response.json().catch(()=>({}));
-  if(!response.ok||!data.ok||!data.invite)throw new Error(data.error||data.message||"Could not open this invitation");
+  if(!response.ok||!data.ok||!data.invite)throw new Error(data.error||data.message||$t("Could not open this invitation"));
   return data.invite;
 }
 function renderInviteError(message){
-  usePage(`<main class="screen auth-screen"><section class="auth-card invite-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Cattle Records</p><h1>Invitation unavailable</h1><p class="auth-error">${esc(message||"This invitation could not be opened.")}</p><button class="primary invite-full-btn" id="inviteGoLogin" type="button">Go to sign in</button></section></main>`);
+  usePage($T`<main class="screen auth-screen"><section class="auth-card invite-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Cattle Records</p><h1>Invitation unavailable</h1><p class="auth-error">${esc($t(message)||$t("This invitation could not be opened."))}</p><button class="primary invite-full-btn" id="inviteGoLogin" type="button">Go to sign in</button></section></main>`);
   document.getElementById("inviteGoLogin").onclick=async()=>{try{clearDeviceLogin();await authClient.signOut()}catch{}authSession=null;clearInviteFromUrl();view.page="login";render()};
 }
 async function cancelInviteFlow(){
@@ -552,21 +554,21 @@ async function cancelInviteFlow(){
   render();
 }
 function renderInviteJoin(token,info,message="",isError=false){
-  const roleLabel=String(info?.role||"member").toLowerCase()==="admin"?"Admin":"Member";
-  usePage(`<main class="screen auth-screen"><section class="auth-card invite-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Farm invitation</p><h1>Join ${esc(info?.farm_name||"farm")}</h1><p class="muted">You are signed in as <strong>${esc(authDisplayName(authSession)||state.currentUser||"your account")}</strong>.</p><div class="invite-role"><span>Access</span><strong>${roleLabel}</strong></div>${message?`<p class="${isError?"auth-error":"auth-success"}">${esc(message)}</p>`:""}<form class="stack" id="inviteJoinForm"><label><span>Your name in the farm</span><input id="inviteDisplayName" maxlength="100" required value="${attr(authDisplayName(authSession)||state.currentUser||"")}" placeholder="Your name"></label>${termsCheckHtml()}<button class="primary" id="inviteJoinBtn" type="submit">Join farm</button><button class="auth-link" id="inviteCancelBtn" type="button">Not now</button></form></section></main>`);
+  const roleLabel=String(info?.role||"member").toLowerCase()==="admin"?$t("Admin"):$t("Member");
+  usePage($T`<main class="screen auth-screen"><section class="auth-card invite-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Farm invitation</p><h1>Join ${esc(info?.farm_name||$t("farm"))}</h1><p class="muted">You are signed in as <strong>${esc(authDisplayName(authSession)||state.currentUser||$t("your account"))}</strong>.</p><div class="invite-role"><span>Access</span><strong>${roleLabel}</strong></div>${message?`<p class="${isError?"auth-error":"auth-success"}">${esc($t(message))}</p>`:""}<form class="stack" id="inviteJoinForm"><label><span>Your name in the farm</span><input id="inviteDisplayName" maxlength="100" required value="${attr(authDisplayName(authSession)||state.currentUser||"")}" placeholder="Your name"></label>${termsCheckHtml()}<button class="primary" id="inviteJoinBtn" type="submit">Join farm</button><button class="auth-link" id="inviteCancelBtn" type="button">Not now</button></form></section></main>`);
   document.getElementById("inviteCancelBtn").onclick=cancelInviteFlow;
   document.getElementById("inviteJoinForm").onsubmit=async e=>{
     e.preventDefault();
     const name=document.getElementById("inviteDisplayName").value.trim();
     const btn=document.getElementById("inviteJoinBtn");
-    btn.disabled=true;btn.textContent="Joining…";
+    btn.disabled=true;btn.textContent=$t("Joining…");
     await acceptFarmInvite(token,info,name);
   };
 }
 function renderInviteAuth(token,info,message="",isError=false){
   const signup=inviteAuthMode!=="signin";
-  const roleLabel=String(info?.role||"member").toLowerCase()==="admin"?"Admin":"Member";
-  usePage(`<main class="screen auth-screen"><section class="auth-card invite-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Farm invitation</p><h1>Join ${esc(info?.farm_name||"farm")}</h1><p class="muted">Create your own Cattle Records login, then this invitation will add you to the farm.</p><div class="invite-role"><span>Access</span><strong>${roleLabel}</strong></div>${message?`<p class="${isError?"auth-error":"auth-success"}">${esc(message)}</p>`:""}${signup?`<form class="stack" id="inviteSignupForm"><label><span>Name</span><input id="inviteName" maxlength="100" autocomplete="name" required placeholder="Your name"></label><label><span>Email</span><input id="inviteEmail" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com"></label><label><span>Password</span><input id="invitePassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" required placeholder="At least 8 characters"></label><label><span>Confirm password</span><input id="invitePasswordConfirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" required placeholder="Repeat password"></label>${termsCheckHtml()}<button class="primary" id="inviteSignupBtn" type="submit">Create account & join</button><button class="auth-link" id="switchInviteMode" type="button">Already have an account? Sign in</button></form>`:`<form class="stack" id="inviteSigninForm"><label><span>Email</span><input id="inviteEmail" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com"></label><label><span>Password</span><input id="invitePassword" type="password" autocomplete="current-password" required placeholder="Password"></label><button class="primary" id="inviteSigninBtn" type="submit">Sign in</button><button class="auth-link" id="switchInviteMode" type="button">Need an account? Create one</button></form>`}<button class="invite-cancel-link" id="inviteCancelBtn" type="button">Cancel invitation</button></section></main>`);
+  const roleLabel=String(info?.role||"member").toLowerCase()==="admin"?$t("Admin"):$t("Member");
+  usePage($T`<main class="screen auth-screen"><section class="auth-card invite-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Farm invitation</p><h1>Join ${esc(info?.farm_name||$t("farm"))}</h1><p class="muted">Create your own Cattle Records login, then this invitation will add you to the farm.</p><div class="invite-role"><span>Access</span><strong>${roleLabel}</strong></div>${message?`<p class="${isError?"auth-error":"auth-success"}">${esc($t(message))}</p>`:""}${signup?$T`<form class="stack" id="inviteSignupForm"><label><span>Name</span><input id="inviteName" maxlength="100" autocomplete="name" required placeholder="Your name"></label><label><span>Email</span><input id="inviteEmail" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com"></label><label><span>Password</span><input id="invitePassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" required placeholder="At least 8 characters"></label><label><span>Confirm password</span><input id="invitePasswordConfirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" required placeholder="Repeat password"></label>${termsCheckHtml()}<button class="primary" id="inviteSignupBtn" type="submit">Create account & join</button><button class="auth-link" id="switchInviteMode" type="button">Already have an account? Sign in</button></form>`:$T`<form class="stack" id="inviteSigninForm"><label><span>Email</span><input id="inviteEmail" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com"></label><label><span>Password</span><input id="invitePassword" type="password" autocomplete="current-password" required placeholder="Password"></label><button class="primary" id="inviteSigninBtn" type="submit">Sign in</button><button class="auth-link" id="switchInviteMode" type="button">Need an account? Create one</button></form>`}<button class="invite-cancel-link" id="inviteCancelBtn" type="button">Cancel invitation</button></section></main>`);
   document.getElementById("inviteCancelBtn").onclick=()=>{clearInviteFromUrl();view.page="login";render()};
   document.getElementById("switchInviteMode").onclick=()=>{inviteAuthMode=signup?"signin":"signup";renderInviteAuth(token,info)};
   if(signup){
@@ -576,35 +578,35 @@ function renderInviteAuth(token,info,message="",isError=false){
       const email=document.getElementById("inviteEmail").value.trim();
       const password=document.getElementById("invitePassword").value;
       const confirmPassword=document.getElementById("invitePasswordConfirm").value;
-      if(password!==confirmPassword){renderInviteAuth(token,info,"The two passwords do not match.",true);return}
-      const btn=document.getElementById("inviteSignupBtn");btn.disabled=true;btn.textContent="Creating account…";
+      if(password!==confirmPassword){renderInviteAuth(token,info,$t("The two passwords do not match."),true);return}
+      const btn=document.getElementById("inviteSignupBtn");btn.disabled=true;btn.textContent=$t("Creating account…");
       try{
         const result=await authClient.signUp.email({name,email,password});
-        if(result?.error)throw new Error(result.error.message||"Could not create account");
+        if(result?.error)throw new Error(result.error.message||$t("Could not create account"));
         const session=await getAuthSession();
         if(!session?.user){
           inviteAuthMode="signin";
-          renderInviteAuth(token,info,"Account created. Sign in to finish joining the farm.",false);
+          renderInviteAuth(token,info,$t("Account created. Sign in to finish joining the farm."),false);
           return;
         }
         authSession=session;adoptLocalDataFor(session);state.currentUser=authDisplayName(session)||name;saveState();
         await acceptFarmInvite(token,info,name);
-      }catch(err){renderInviteAuth(token,info,err?.message||"Could not create account",true)}
+      }catch(err){renderInviteAuth(token,info,err?.message||$t("Could not create account"),true)}
     };
   }else{
     document.getElementById("inviteSigninForm").onsubmit=async e=>{
       e.preventDefault();
       const email=document.getElementById("inviteEmail").value.trim();
       const password=document.getElementById("invitePassword").value;
-      const btn=document.getElementById("inviteSigninBtn");btn.disabled=true;btn.textContent="Signing in…";
+      const btn=document.getElementById("inviteSigninBtn");btn.disabled=true;btn.textContent=$t("Signing in…");
       try{
         const result=await authClient.signIn.email({email,password,rememberMe:true});
-        if(result?.error)throw new Error(result.error.message||"Could not sign in");
+        if(result?.error)throw new Error(result.error.message||$t("Could not sign in"));
         const session=await getAuthSession();
-        if(!session?.user)throw new Error("Sign in succeeded but no saved session was returned.");
+        if(!session?.user)throw new Error($t("Sign in succeeded but no saved session was returned."));
         authSession=session;adoptLocalDataFor(session);state.currentUser=authDisplayName(session);saveState();
         renderInviteJoin(token,info);
-      }catch(err){renderInviteAuth(token,info,err?.message||"Could not sign in",true)}
+      }catch(err){renderInviteAuth(token,info,err?.message||$t("Could not sign in"),true)}
     };
   }
 }
@@ -612,7 +614,7 @@ async function acceptFarmInvite(token,info,displayName){
   try{
     const response=await apiFetch("/invite-accept",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token,display_name:displayName,accept_terms:true})});
     const data=await response.json().catch(()=>({}));
-    if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not join farm");
+    if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not join farm"));
     if(data.member?.display_name)state.currentUser=data.member.display_name;
     state.farmName=data.farm_name||info?.farm_name||state.farmName;
     saveState();
@@ -627,7 +629,7 @@ async function acceptFarmInvite(token,info,displayName){
     render();
     if(view.page==="chat"){syncMessagesFromNeon()}else{syncCowsFromNeon();syncMessagesFromNeon({rerender:false})}
   }catch(err){
-    renderInviteJoin(token,info,err?.message||"Could not join farm",true);
+    renderInviteJoin(token,info,err?.message||$t("Could not join farm"),true);
   }
 }
 async function bootstrapInvite(token){
@@ -642,7 +644,7 @@ async function bootstrapInvite(token){
     }else{
       authSession=null;inviteAuthMode="signup";renderInviteAuth(token,info);
     }
-  }catch(err){renderInviteError(err?.message||"This invitation could not be opened")}
+  }catch(err){renderInviteError(err?.message||$t("This invitation could not be opened"))}
 }
 async function bootstrapAuth(){
   const url=new URL(window.location.href);
@@ -654,7 +656,7 @@ async function bootstrapAuth(){
   const resetMode=url.searchParams.get("reset")==="1";
   const resetError=resetMode?url.searchParams.get("error"):null;
   if(resetToken){view.page="resetPassword";renderResetPassword(resetToken);return;}
-  if(resetMode&&resetError){view.page="login";renderLogin("That password reset link has expired or was already used. Ask for a new one below.");return;}
+  if(resetMode&&resetError){view.page="login";renderLogin($t("That password reset link has expired or was already used. Ask for a new one below."));return;}
 
   // Old OAuth/error query strings can remain in a bookmarked GitHub Pages URL.
   // They must never override a valid saved Neon Auth session on refresh.
@@ -688,7 +690,7 @@ async function bootstrapAuth(){
       if(farmAccessStatus===403){openCreateFarm(session);return}
       try{clearDeviceLogin();await authClient.signOut()}catch{}
       authSession=null;
-      throw new Error("Please sign in again.");
+      throw new Error($t("Please sign in again."));
     }
     adoptLocalDataFor(session);state.currentUser=authDisplayName(session);
     saveState();
@@ -712,19 +714,19 @@ async function bootstrapAuth(){
     state.currentUser="";
     saveState();
     view.page="login";
-    renderLogin(friendlyAuthError(err,"Please sign in again."));
+    renderLogin(friendlyAuthError(err,$t("Please sign in again.")));
   }
 }
 function renderAuthLoading(){
-  usePage(`<main class="screen auth-screen"><section class="auth-card auth-loading-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Cattle Records</p><h1>Opening farm…</h1><p class="muted">Restoring your saved sign-in.</p><div class="auth-loading-dots" aria-label="Loading"><span></span><span></span><span></span></div></section></main>`);
+  usePage($T`<main class="screen auth-screen"><section class="auth-card auth-loading-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Cattle Records</p><h1>Opening farm…</h1><p class="muted">Restoring your saved sign-in.</p><div class="auth-loading-dots" aria-label="Loading"><span></span><span></span><span></span></div></section></main>`);
 }
 
 function currentYear(){return new Date().getFullYear()}
 function appGender(v){const g=String(v||"").trim().toLowerCase();if(g==="male"||g==="bull")return "Bull";if(g==="female"||g==="heifer")return "Heifer";return ""}
-function monthName(m){return new Intl.DateTimeFormat("en",{month:"short",timeZone:"UTC"}).format(new Date(Date.UTC(2020,m-1,1)))}
-function fullMonthName(m){return new Intl.DateTimeFormat("en",{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2020,m-1,1)))}
-function formatDateTime(iso){return new Intl.DateTimeFormat("en",{year:"numeric",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date(iso))}
-function shortDate(iso){const d=new Date(iso),n=new Date();if(d.toDateString()===n.toDateString())return new Intl.DateTimeFormat("en",{hour:"numeric",minute:"2-digit"}).format(d);return new Intl.DateTimeFormat("en",{month:"short",day:"numeric"}).format(d)}
+function monthName(m){return new Intl.DateTimeFormat(dateLocale(),{month:"short",timeZone:"UTC"}).format(new Date(Date.UTC(2020,m-1,1))).replace(".","")}
+function fullMonthName(m){return new Intl.DateTimeFormat(dateLocale(),{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2020,m-1,1)))}
+function formatDateTime(iso){return new Intl.DateTimeFormat(dateLocale(),{year:"numeric",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date(iso))}
+function shortDate(iso){const d=new Date(iso),n=new Date();if(d.toDateString()===n.toDateString())return new Intl.DateTimeFormat(dateLocale(),{hour:"numeric",minute:"2-digit"}).format(d);return new Intl.DateTimeFormat(dateLocale(),{month:"short",day:"numeric"}).format(d)}
 function sortedCows(cows){return [...cows].sort((a,b)=>a.brand.localeCompare(b.brand,undefined,{numeric:true,sensitivity:"base"}))}
 function sortedCalves(cow){return [...(cow?.calves||[])].sort((a,b)=>(Number(b.year)-Number(a.year))||(Number(b.month)-Number(a.month)))}
 function latestCurrentYearCalf(cow){return sortedCalves(cow).find(c=>Number(c.year)===currentYear())||null}
@@ -733,12 +735,19 @@ function statsFor(cow){const a=[...cow.calves].sort((x,y)=>(x.year-y.year)||(x.m
 function pct(n){return n==null?"—":`${Math.round(n)}%`}
 function esc(v=""){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]))}
 function attr(v=""){return esc(v).replace(/`/g,"&#096;")}
+function otherLanguageName(){return isPortuguese()?$t("English"):$t("Português")}
+function switchLanguage(){setLanguage(isPortuguese()?"en":"pt")}
 function usePage(html){
   document.body.classList.toggle("cow-layout",html.includes('class="cow-page-fixed"'));
   document.body.classList.toggle("chat-layout",html.includes('class="screen chat-screen"'));
   document.body.classList.toggle("home-layout",html.includes('class="screen home-screen"'));
   app.innerHTML=html;
   modalRoot.innerHTML="";
+  const authCard=app.querySelector(".auth-screen .auth-card:not(.auth-loading-card)");
+  if(authCard){
+    authCard.insertAdjacentHTML("afterbegin",`<button class="language-switch" type="button" lang="${isPortuguese()?"en":"pt-BR"}">${otherLanguageName()}</button>`);
+    authCard.querySelector(".language-switch").onclick=()=>{switchLanguage();window.location.reload()};
+  }
 }
 let restoringBrowserHistory=false;
 function navSnapshot(){
@@ -806,7 +815,7 @@ function render(){
 }
 function renderPage(){syncBrowserHistory();if(view.page==="login")return renderLogin();if(view.page==="signup")return renderSignup();if(view.page==="createFarm")return renderCreateFarm();if(view.page==="forgotPassword")return renderForgotPassword();if(view.page==="resetPassword")return renderResetPassword(new URLSearchParams(window.location.search).get("token")||"");if(view.page==="cattle")return renderCattle();if(view.page==="cow")return renderCow();if(view.page==="scorecard")return renderScorecard();if(view.page==="herdScorecard")return renderHerdScorecard();if(view.page==="worstPerformance")return renderWorstPerformance();if(view.page==="lists")return renderLists();if(view.page==="listDetail")return renderListDetail();if(view.page==="chat")return renderChat();if(view.page==="activity")return renderActivity();if(view.page==="adminUsers")return renderAdminUsers();if(view.page==="pastureNotes")return renderPastureNotes();if(view.page==="pastureNote")return renderPastureNote();return renderHome()}
 function renderLogin(errorMessage="",isError=true){
-  usePage(`<main class="screen auth-screen"><section class="auth-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Cattle Records</p><h1>Farm login</h1><p class="muted">Sign in with your farm account.</p>${errorMessage?`<p class="${isError?"auth-error":"auth-success"}" role="alert">${esc(errorMessage)}</p>`:""}<form class="stack" id="emailLoginForm"><label class="field"><span>Email</span><input id="loginEmail" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com"></label><label class="field"><span>Password</span><input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Password"></label><button class="primary" id="emailLoginBtn" type="submit">Sign in</button><button class="soft" id="createAccountBtn" type="button">Create an account</button><button class="auth-link" id="forgotPasswordBtn" type="button">Forgot password?</button></form>${legalLinksHtml()}</section></main>`);
+  usePage($T`<main class="screen auth-screen"><section class="auth-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Cattle Records</p><h1>Farm login</h1><p class="muted">Sign in with your farm account.</p>${errorMessage?`<p class="${isError?"auth-error":"auth-success"}" role="alert">${esc($t(errorMessage))}</p>`:""}<form class="stack" id="emailLoginForm"><label class="field"><span>Email</span><input id="loginEmail" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com"></label><label class="field"><span>Password</span><input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Password"></label><button class="primary" id="emailLoginBtn" type="submit">Sign in</button><button class="soft" id="createAccountBtn" type="button">Create an account</button><button class="auth-link" id="forgotPasswordBtn" type="button">Forgot password?</button></form>${legalLinksHtml()}</section></main>`);
   document.getElementById("createAccountBtn").onclick=()=>{view.page="signup";render()};
   document.getElementById("forgotPasswordBtn").onclick=()=>{view.page="forgotPassword";render()};
   document.getElementById("emailLoginForm").onsubmit=async(event)=>{
@@ -814,29 +823,29 @@ function renderLogin(errorMessage="",isError=true){
     const btn=document.getElementById("emailLoginBtn");
     const email=document.getElementById("loginEmail").value.trim();
     const password=document.getElementById("loginPassword").value;
-    btn.disabled=true;btn.textContent="Signing in…";
+    btn.disabled=true;btn.textContent=$t("Signing in…");
     try{
       let result;
       try{
         result=await authClient.signIn.email({email,password});
       }catch(err){
-        throw isNetworkError(err)?err:new Error(err?.message||"Could not sign in. Please try again.");
+        throw isNetworkError(err)?err:new Error(err?.message||$t("Could not sign in. Please try again."));
       }
-      if(result?.error)throw new Error(result.error.message||"Email or password was not accepted.");
+      if(result?.error)throw new Error(result.error.message||$t("Email or password was not accepted."));
       let session;
       try{
         session=await getAuthSession();
       }catch(err){
         throw err;
       }
-      if(!session?.user)throw new Error("Could not sign in. Please try again.");
+      if(!session?.user)throw new Error($t("Could not sign in. Please try again."));
       try{
         await testWorkerAuth(session);
       }catch(err){
         throw err;
       }
-      history.replaceState({},"",window.location.pathname+window.location.hash);authSession=session;if(!(await verifyFarmAccess())){if(farmAccessStatus===403){openCreateFarm(session);return}try{clearDeviceLogin();await authClient.signOut()}catch{}authSession=null;throw new Error("Please sign in again.")}adoptLocalDataFor(session);state.currentUser=authDisplayName(session);saveState();await probeAdminAccess();view.page="home";render();syncCowsFromNeon();syncMessagesFromNeon({rerender:false});
-    }catch(err){console.error("Email sign in failed",err);renderLogin(friendlyAuthError(err,"Could not sign in."));}
+      history.replaceState({},"",window.location.pathname+window.location.hash);authSession=session;if(!(await verifyFarmAccess())){if(farmAccessStatus===403){openCreateFarm(session);return}try{clearDeviceLogin();await authClient.signOut()}catch{}authSession=null;throw new Error($t("Please sign in again."))}adoptLocalDataFor(session);state.currentUser=authDisplayName(session);saveState();await probeAdminAccess();view.page="home";render();syncCowsFromNeon();syncMessagesFromNeon({rerender:false});
+    }catch(err){console.error("Email sign in failed",err);renderLogin(friendlyAuthError(err,$t("Could not sign in.")));}
   };
 }
 // ================================================================
@@ -845,8 +854,11 @@ function renderLogin(errorMessage="",isError=true){
 // Each farm chooses whether its cows are numbered by brand or by ear tag.
 // These helpers put the right word on every screen.
 function isTagFarm(){return state.idLabel==="tag"}
-function idWord(){return isTagFarm()?"tag":"brand"}
-function idNumber(plural=false){return `${idWord()} number${plural?"s":""}`}
+function idWord(){return isPortuguese()?(isTagFarm()?"brinco":"marca"):isTagFarm()?"tag":"brand"}
+function idNumber(plural=false){
+  if(isPortuguese())return `${plural?"números":"número"} ${isTagFarm()?"do":"da"} ${idWord()}`;
+  return $T`${idWord()} number${plural?"s":""}`;
+}
 function capital(text){return text.charAt(0).toUpperCase()+text.slice(1)}
 // Ear tags often have letters, so tag farms get the full keyboard.
 function idKeyboard(){return isTagFarm()?'inputmode="text" autocapitalize="characters" autocomplete="off"':'inputmode="numeric" autocomplete="off"'}
@@ -863,7 +875,7 @@ async function syncFarmInfo(){
     try{
       const response=await apiFetch("/api/farm",{cache:"no-store"});
       const data=await response.json().catch(()=>({}));
-      if(!response.ok||!data.ok||!data.farm)throw new Error(data.error||"Could not load farm");
+      if(!response.ok||!data.ok||!data.farm)throw new Error(data.error||$t("Could not load farm"));
       state.farmName=data.farm.name||state.farmName;
       state.idLabel=data.farm.id_label==="tag"?"tag":"brand";
       farmPeople=Number(data.people)||0;
@@ -879,39 +891,39 @@ async function syncFarmInfo(){
 }
 function idChoiceHtml(selected){
   const option=(value,title,copy)=>`<label class="id-choice"><input type="radio" name="idLabel" value="${value}" ${selected===value?"checked":""} required><span class="id-choice-copy"><strong>${title}</strong><small>${copy}</small></span></label>`;
-  return `<fieldset class="id-choices"><legend>How do you number your cows?</legend>${option("brand","Brand","A number branded on the cow")}${option("tag","Tag","A number on an ear tag")}</fieldset>`;
+  return $T`<fieldset class="id-choices"><legend>How do you number your cows?</legend>${option("brand",$t("Brand"),$t("A number branded on the cow"))}${option("tag",$t("Tag"),$t("A number on an ear tag"))}</fieldset>`;
 }
 function chosenIdLabel(){return document.querySelector('input[name="idLabel"]:checked')?.value||""}
 function termsCheckHtml(){
-  return `<label class="terms-check"><input type="checkbox" id="acceptTerms" required><span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of Use</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>`;
+  return $T`<label class="terms-check"><input type="checkbox" id="acceptTerms" required><span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of Use</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>`;
 }
-function legalLinksHtml(){return `<p class="legal-links"><a href="privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="terms.html" target="_blank" rel="noopener">Terms</a></p>`}
-const AUTH_LOGO='<img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Cattle Records</p>';
+function legalLinksHtml(){return $T`<p class="legal-links"><a href="privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="terms.html" target="_blank" rel="noopener">Terms</a></p>`}
+const AUTH_LOGO=$t('<img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Cattle Records</p>');
 
 function renderSignup(message="",values={}){
-  usePage(`<main class="screen auth-screen"><section class="auth-card">${AUTH_LOGO}<h1>Create account</h1><p class="muted">Next you'll set up your farm. If someone already invited you to theirs, open their invitation link instead.</p>${message?`<p class="auth-error" role="alert">${esc(message)}</p>`:""}<form class="stack" id="signupForm"><label class="field"><span>Your name</span><input id="signupName" maxlength="100" autocomplete="name" required placeholder="Your name" value="${attr(values.name||"")}"></label><label class="field"><span>Email</span><input id="signupEmail" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com" value="${attr(values.email||"")}"></label><label class="field"><span>Password</span><input id="signupPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" required placeholder="At least 8 characters"></label><label class="field"><span>Confirm password</span><input id="signupPasswordConfirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" required placeholder="Repeat password"></label>${termsCheckHtml()}<button class="primary" id="signupBtn" type="submit">Create account</button><button class="auth-link" id="signupToLogin" type="button">Already have an account? Sign in</button></form></section></main>`);
+  usePage($T`<main class="screen auth-screen"><section class="auth-card">${AUTH_LOGO}<h1>Create account</h1><p class="muted">Next you'll set up your farm. If someone already invited you to theirs, open their invitation link instead.</p>${message?`<p class="auth-error" role="alert">${esc($t(message))}</p>`:""}<form class="stack" id="signupForm"><label class="field"><span>Your name</span><input id="signupName" maxlength="100" autocomplete="name" required placeholder="Your name" value="${attr(values.name||"")}"></label><label class="field"><span>Email</span><input id="signupEmail" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com" value="${attr(values.email||"")}"></label><label class="field"><span>Password</span><input id="signupPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" required placeholder="At least 8 characters"></label><label class="field"><span>Confirm password</span><input id="signupPasswordConfirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" required placeholder="Repeat password"></label>${termsCheckHtml()}<button class="primary" id="signupBtn" type="submit">Create account</button><button class="auth-link" id="signupToLogin" type="button">Already have an account? Sign in</button></form></section></main>`);
   document.getElementById("signupToLogin").onclick=()=>{view.page="login";render()};
   document.getElementById("signupForm").onsubmit=async event=>{
     event.preventDefault();
     const name=document.getElementById("signupName").value.trim();
     const email=document.getElementById("signupEmail").value.trim();
     const password=document.getElementById("signupPassword").value;
-    if(password!==document.getElementById("signupPasswordConfirm").value)return renderSignup("The two passwords do not match.",{name,email});
-    const btn=document.getElementById("signupBtn");btn.disabled=true;btn.textContent="Creating account…";
+    if(password!==document.getElementById("signupPasswordConfirm").value)return renderSignup($t("The two passwords do not match."),{name,email});
+    const btn=document.getElementById("signupBtn");btn.disabled=true;btn.textContent=$t("Creating account…");
     try{
       const result=await authClient.signUp.email({name,email,password});
-      if(result?.error)throw new Error(result.error.message||"Could not create account");
+      if(result?.error)throw new Error(result.error.message||$t("Could not create account"));
       try{localStorage.setItem("cattleRecordsTerms",email.toLowerCase())}catch{}
       const session=await getAuthSession();
-      if(!session?.user){view.page="login";syncBrowserHistory();return renderLogin("Account created. Sign in to set up your farm.",false)}
+      if(!session?.user){view.page="login";syncBrowserHistory();return renderLogin($t("Account created. Sign in to set up your farm."),false)}
       authSession=session;
       openCreateFarm(session);
-    }catch(err){console.error("Sign up failed",err);renderSignup(friendlyAuthError(err,"Could not create account."),{name,email})}
+    }catch(err){console.error("Sign up failed",err);renderSignup(friendlyAuthError(err,$t("Could not create account.")),{name,email})}
   };
 }
 function friendlyAuthError(err,fallback){
-  if(isNetworkError(err))return "No connection. Check your internet and try again.";
-  return err?.message||fallback;
+  if(isNetworkError(err))return $t("No connection. Check your internet and try again.");
+  return $t(err?.message)||fallback;
 }
 // Someone is signed in but doesn't belong to a farm yet.
 function openCreateFarm(session){
@@ -925,7 +937,7 @@ function renderCreateFarm(message="",values={}){
   const email=String(authSession?.user?.email||"");
   let agreed=false;
   try{agreed=!!email&&localStorage.getItem("cattleRecordsTerms")===email.toLowerCase()}catch{}
-  usePage(`<main class="screen auth-screen"><section class="auth-card">${AUTH_LOGO}<h1>Set up your farm</h1><p class="muted">You can change this later in Farm profile, and invite others to join you.</p>${message?`<p class="auth-error" role="alert">${esc(message)}</p>`:""}<form class="stack" id="createFarmForm"><label class="field"><span>Farm name</span><input id="createFarmName" maxlength="100" required placeholder="Farm name" value="${attr(values.name||"")}"></label><label class="field"><span>Your name</span><input id="createFarmUser" maxlength="100" required value="${attr(values.user||authSession?.user?.name||"")}" placeholder="Your name"></label>${idChoiceHtml(values.idLabel||"")}${agreed?"":termsCheckHtml()}<button class="primary" id="createFarmBtn" type="submit">Create farm</button></form><details class="invite-paste"><summary>I have an invitation link</summary><div class="stack"><input id="inviteLinkInput" placeholder="Paste the link here" aria-label="Invitation link" autocomplete="off"><button class="soft" id="useInviteLink" type="button">Join that farm</button></div></details><button class="auth-link" id="createFarmLogout" type="button">Sign out</button><button class="auth-link" id="createFarmDelete" type="button">Delete my account</button></section></main>`);
+  usePage($T`<main class="screen auth-screen"><section class="auth-card">${AUTH_LOGO}<h1>Set up your farm</h1><p class="muted">You can change this later in Farm profile, and invite others to join you.</p>${message?`<p class="auth-error" role="alert">${esc($t(message))}</p>`:""}<form class="stack" id="createFarmForm"><label class="field"><span>Farm name</span><input id="createFarmName" maxlength="100" required placeholder="Farm name" value="${attr(values.name||"")}"></label><label class="field"><span>Your name</span><input id="createFarmUser" maxlength="100" required value="${attr(values.user||authSession?.user?.name||"")}" placeholder="Your name"></label>${idChoiceHtml(values.idLabel||"")}${agreed?"":termsCheckHtml()}<button class="primary" id="createFarmBtn" type="submit">Create farm</button></form><details class="invite-paste"><summary>I have an invitation link</summary><div class="stack"><input id="inviteLinkInput" placeholder="Paste the link here" aria-label="Invitation link" autocomplete="off"><button class="soft" id="useInviteLink" type="button">Join that farm</button></div></details><button class="auth-link" id="createFarmLogout" type="button">Sign out</button><button class="auth-link" id="createFarmDelete" type="button">Delete my account</button></section></main>`);
   document.getElementById("createFarmLogout").onclick=async()=>{
     try{clearDeviceLogin();await authClient.signOut()}catch{}
     authSession=null;state.currentUser="";saveState();view.page="login";render();
@@ -934,7 +946,7 @@ function renderCreateFarm(message="",values={}){
   document.getElementById("useInviteLink").onclick=()=>{
     const text=document.getElementById("inviteLinkInput").value.trim();
     const token=/[?&]invite=([A-Za-z0-9]+)/.exec(text)?.[1];
-    if(!token){alert("That doesn't look like an invitation link. Copy the whole link and paste it here.");return}
+    if(!token){alert($t("That doesn't look like an invitation link. Copy the whole link and paste it here."));return}
     bootstrapInvite(token);
   };
   document.getElementById("createFarmForm").onsubmit=async event=>{
@@ -942,11 +954,11 @@ function renderCreateFarm(message="",values={}){
     const name=document.getElementById("createFarmName").value.trim();
     const user=document.getElementById("createFarmUser").value.trim();
     const idLabel=chosenIdLabel();
-    const btn=document.getElementById("createFarmBtn");btn.disabled=true;btn.textContent="Creating farm…";
+    const btn=document.getElementById("createFarmBtn");btn.disabled=true;btn.textContent=$t("Creating farm…");
     try{
       const response=await apiFetch("/farm-create",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,display_name:user,id_label:idLabel,accept_terms:true})});
       const data=await response.json().catch(()=>({}));
-      if(!response.ok||!data.ok)throw new Error(data.error||"Could not create the farm");
+      if(!response.ok||!data.ok)throw new Error(data.error||$t("Could not create the farm"));
       resetLocalFarmData();
       state.farmName=data.farm.name;state.idLabel=data.farm.id_label;
       adoptLocalDataFor(authSession);
@@ -956,31 +968,31 @@ function renderCreateFarm(message="",values={}){
       view.page="home";
       render();
       syncCowsFromNeon();
-    }catch(err){console.error("Could not create farm",err);renderCreateFarm(friendlyAuthError(err,"Could not create the farm."),{name,user,idLabel})}
+    }catch(err){console.error("Could not create farm",err);renderCreateFarm(friendlyAuthError(err,$t("Could not create the farm.")),{name,user,idLabel})}
   };
 }
 
 function showPrivacySheet(){
   const email=String(authSession?.user?.email||"");
-  openModal(`<div class="modal-card"><div class="section-heading"><div><p class="eyebrow">Account</p><h2>Privacy & account</h2></div><button class="icon-button" id="closePrivacy" aria-label="Close">×</button></div>${email?`<p class="muted account-email">Signed in as ${esc(email)}</p>`:""}<div class="menu-list farm-menu"><button class="soft" id="blockedPeopleBtn">Blocked people${blockedPeople.length?` (${blockedPeople.length})`:""}</button><a class="soft menu-link" href="privacy.html" target="_blank" rel="noopener">Privacy policy</a><a class="soft menu-link" href="terms.html" target="_blank" rel="noopener">Terms of use</a><button class="soft menu-logout" id="deleteAccountBtn">Delete account</button></div></div>`,()=>{
+  openModal($T`<div class="modal-card"><div class="section-heading"><div><p class="eyebrow">Account</p><h2>Privacy & account</h2></div><button class="icon-button" id="closePrivacy" aria-label="Close">×</button></div>${email?$T`<p class="muted account-email">Signed in as ${esc(email)}</p>`:""}<div class="menu-list farm-menu"><button class="soft" id="blockedPeopleBtn">Blocked people${blockedPeople.length?` (${blockedPeople.length})`:""}</button><a class="soft menu-link" href="privacy.html" target="_blank" rel="noopener">Privacy policy</a><a class="soft menu-link" href="terms.html" target="_blank" rel="noopener">Terms of use</a><button class="soft menu-logout" id="deleteAccountBtn">Delete account</button></div></div>`,()=>{
     document.getElementById("closePrivacy").onclick=closeModal;
     document.getElementById("blockedPeopleBtn").onclick=showBlockedPeople;
     document.getElementById("deleteAccountBtn").onclick=showDeleteAccount;
   });
 }
 function showBlockedPeople(){
-  openModal(`<div class="modal-card"><div class="section-heading"><div><p class="eyebrow">Farm Chat</p><h2>Blocked people</h2></div><button class="icon-button" id="closeBlocked" aria-label="Close">×</button></div>${blockedPeople.length?`<div class="blocked-list">${blockedPeople.map(p=>`<div class="blocked-row"><strong>${esc(p.name||"User")}</strong><button class="soft small" type="button" data-unblock="${attr(p.user_id)}">Unblock</button></div>`).join("")}</div>`:'<div class="empty">You haven\'t blocked anyone.</div>'}</div>`,()=>{
+  openModal($T`<div class="modal-card"><div class="section-heading"><div><p class="eyebrow">Farm Chat</p><h2>Blocked people</h2></div><button class="icon-button" id="closeBlocked" aria-label="Close">×</button></div>${blockedPeople.length?`<div class="blocked-list">${blockedPeople.map(p=>$T`<div class="blocked-row"><strong>${esc(p.name||$t("User"))}</strong><button class="soft small" type="button" data-unblock="${attr(p.user_id)}">Unblock</button></div>`).join("")}</div>`:$t('<div class="empty">You haven\'t blocked anyone.</div>')}</div>`,()=>{
     document.getElementById("closeBlocked").onclick=closeModal;
     modalRoot.querySelectorAll("[data-unblock]").forEach(btn=>btn.onclick=async()=>{
       btn.disabled=true;
       try{
         const response=await apiFetch(`/api/blocks/${encodeURIComponent(btn.dataset.unblock)}`,{method:"DELETE"});
         const data=await response.json().catch(()=>({}));
-        if(!response.ok||!data.ok)throw new Error(data.error||"Please try again.");
+        if(!response.ok||!data.ok)throw new Error(data.error||$t("Please try again."));
         blockedPeople=blockedPeople.filter(p=>String(p.user_id)!==btn.dataset.unblock);
         showBlockedPeople();
         syncMessagesFromNeon({rerender:false});
-      }catch(err){alert(`Could not unblock. ${err.message}`);btn.disabled=false}
+      }catch(err){alert($T`Could not unblock. ${$t(err.message)}`);btn.disabled=false}
     });
   });
 }
@@ -988,41 +1000,41 @@ async function showDeleteAccount(){
   const email=String(authSession?.user?.email||"");
   const hasFarm=view.page!=="createFarm";
   if(hasFarm)await syncFarmInfo();
-  const consequence=!hasFarm?"Your login will be deleted."
-    :farmPeople===1?`You are the only person on ${state.farmName||"this farm"}, so the farm and all its cattle records, lists, notes, messages and photos will be deleted too.`
-    :"Your login, chat messages and photos will be deleted. The farm keeps its cattle records, but your name is removed from them. If you are the only admin, another member becomes admin.";
-  openModal(`<form class="modal-card" id="deleteAccountForm"><p class="eyebrow">Account</p><h2>Delete account</h2><p class="muted">${esc(consequence)} This can't be undone.</p><div class="stack"><label><span>Password for ${esc(email||"your account")}</span><input id="deletePassword" type="password" autocomplete="current-password" required></label></div><p class="auth-error" id="deleteError" role="alert" hidden></p><div class="modal-actions"><button type="button" class="soft" id="cancelDelete">Cancel</button><button type="submit" class="danger" id="confirmDelete">Delete forever</button></div></form>`,()=>{
+  const consequence=!hasFarm?$t("Your login will be deleted.")
+    :farmPeople===1?$T`You are the only person on ${state.farmName||$t("this farm")}, so the farm and all its cattle records, lists, notes, messages and photos will be deleted too.`
+    :$t("Your login, chat messages and photos will be deleted. The farm keeps its cattle records, but your name is removed from them. If you are the only admin, another member becomes admin.");
+  openModal($T`<form class="modal-card" id="deleteAccountForm"><p class="eyebrow">Account</p><h2>Delete account</h2><p class="muted">${esc(consequence)} This can't be undone.</p><div class="stack"><label><span>Password for ${esc(email||$t("your account"))}</span><input id="deletePassword" type="password" autocomplete="current-password" required></label></div><p class="auth-error" id="deleteError" role="alert" hidden></p><div class="modal-actions"><button type="button" class="soft" id="cancelDelete">Cancel</button><button type="submit" class="danger" id="confirmDelete">Delete forever</button></div></form>`,()=>{
     document.getElementById("cancelDelete").onclick=closeModal;
     document.getElementById("deleteAccountForm").onsubmit=async event=>{
       event.preventDefault();
       const btn=document.getElementById("confirmDelete"),error=document.getElementById("deleteError");
-      btn.disabled=true;btn.textContent="Deleting…";error.hidden=true;
+      btn.disabled=true;btn.textContent=$t("Deleting…");error.hidden=true;
       try{
         // Sign in again so only someone who knows the password can do this.
         const result=await authClient.signIn.email({email,password:document.getElementById("deletePassword").value});
-        if(result?.error)throw new Error(result.error.message||"Wrong password");
+        if(result?.error)throw new Error(result.error.message||$t("Wrong password"));
         const fresh=(await authClient.getSession())?.data;
-        if(!fresh?.session?.token)throw new Error("Could not check your password. Please try again.");
-        const response=await fetch(`${API_BASE}/account-delete`,{method:"POST",headers:{Accept:"application/json",Authorization:`Bearer ${fresh.session.token}`}});
+        if(!fresh?.session?.token)throw new Error($t("Could not check your password. Please try again."));
+        const response=await fetch(`${API_BASE}/account-delete`,{method:"POST",headers:{Accept:"application/json",Authorization:$T`Bearer ${fresh.session.token}`}});
         const data=await response.json().catch(()=>({}));
-        if(!response.ok||!data.ok)throw new Error("Nothing was deleted. Please try again.");
+        if(!response.ok||!data.ok)throw new Error($t("Nothing was deleted. Please try again."));
         clearDeviceLogin();
         try{localStorage.removeItem("cattleRecordsTerms")}catch{}
         try{await authClient.signOut()}catch{}
         authSession=null;adminAccess=null;farmMembers=[];farmInvites=[];farmReports=[];blockedPeople=[];
         resetLocalFarmData();state.farmName="";state.idLabel="brand";saveState();
         view.page="login";render();
-        renderLogin("Your account has been deleted.",false);
+        renderLogin($t("Your account has been deleted."),false);
       }catch(err){
-        error.textContent=friendlyAuthError(err,"Could not delete the account.");error.hidden=false;
-        btn.disabled=false;btn.textContent="Delete forever";
+        error.textContent=friendlyAuthError(err,$t("Could not delete the account."));error.hidden=false;
+        btn.disabled=false;btn.textContent=$t("Delete forever");
       }
     };
   });
 }
 function showReportMessage(message){
   const reasons=["Spam","Offensive or hateful","Harassment or threats","Sexual content","Something else"];
-  openModal(`<form class="modal-card" id="reportForm"><p class="eyebrow">Farm Chat</p><h2>Report</h2><p class="muted">Your farm's admins will see this report. The message will be hidden from you.</p><div class="stack"><label><span>What are you reporting?</span><select id="reportKind"><option value="message">This message</option><option value="person">${esc(message.user||"This person")}</option></select></label><label><span>Why?</span><select id="reportReason">${reasons.map(r=>`<option>${r}</option>`).join("")}</select></label></div><div class="modal-actions"><button type="button" class="soft" id="cancelReport">Cancel</button><button type="submit" class="primary" id="sendReport">Send report</button></div></form>`,()=>{
+  openModal($T`<form class="modal-card" id="reportForm"><p class="eyebrow">Farm Chat</p><h2>Report</h2><p class="muted">Your farm's admins will see this report. The message will be hidden from you.</p><div class="stack"><label><span>What are you reporting?</span><select id="reportKind"><option value="message">This message</option><option value="person">${esc(message.user||$t("This person"))}</option></select></label><label><span>Why?</span><select id="reportReason">${reasons.map(r=>`<option value="${attr(r)}">${$t(r)}</option>`).join("")}</select></label></div><div class="modal-actions"><button type="button" class="soft" id="cancelReport">Cancel</button><button type="submit" class="primary" id="sendReport">Send report</button></div></form>`,()=>{
     document.getElementById("cancelReport").onclick=closeModal;
     document.getElementById("reportForm").onsubmit=async event=>{
       event.preventDefault();
@@ -1030,84 +1042,84 @@ function showReportMessage(message){
       try{
         const response=await apiFetch(`/api/messages/${encodeURIComponent(message.id)}/report`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind:document.getElementById("reportKind").value,reason:document.getElementById("reportReason").value})});
         const data=await response.json().catch(()=>({}));
-        if(!response.ok||!data.ok)throw new Error(data.error||"Please try again.");
+        if(!response.ok||!data.ok)throw new Error(data.error||$t("Please try again."));
         state.notes=state.notes.filter(n=>String(n.id)!==String(message.id));saveState();closeModal();renderChat();
-        alert("Report sent. Thank you.");
-      }catch(err){alert(`Could not send the report. ${err.message}`);btn.disabled=false}
+        alert($t("Report sent. Thank you."));
+      }catch(err){alert($T`Could not send the report. ${$t(err.message)}`);btn.disabled=false}
     };
   });
 }
 async function blockPerson(message){
-  if(!confirm(`Block ${message.user}? You won't see their messages or get notifications from them. You can unblock them in Privacy & account.`))return;
+  if(!confirm($T`Block ${message.user}? You won't see their messages or get notifications from them. You can unblock them in Privacy & account.`))return;
   try{
     const response=await apiFetch("/api/blocks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({user_id:message.authUserId})});
     const data=await response.json().catch(()=>({}));
-    if(!response.ok||!data.ok)throw new Error(data.error||"Please try again.");
+    if(!response.ok||!data.ok)throw new Error(data.error||$t("Please try again."));
     state.notes=state.notes.filter(n=>n.authUserId!==message.authUserId);saveState();closeModal();renderChat();
     syncFarmInfo();
-  }catch(err){alert(`Could not block. ${err.message}`)}
+  }catch(err){alert($T`Could not block. ${$t(err.message)}`)}
 }
 function reportsHtml(){
   if(!farmReports.length)return "";
-  return `<section class="admin-section"><div class="admin-section-title"><h2>Reports</h2><span>${farmReports.length}</span></div><div class="pending-invites-list">${farmReports.map(r=>`<article class="report-card"><strong>${r.kind==="person"?`${esc(r.reported_name||"User")} was reported`:`Message from ${esc(r.reported_name||"User")}`}</strong><p>${esc(r.message_text||"Photo")}</p><div class="pending-invite-meta">${esc(r.reason)} · reported by ${esc(r.reporter_name||"User")} · ${esc(shortDate(r.created_at))}</div><div class="report-actions"><button class="danger small" type="button" data-report-delete="${attr(r.id)}">Delete message</button><button class="soft small" type="button" data-report-done="${attr(r.id)}">Dismiss</button></div></article>`).join("")}</div></section>`;
+  return $T`<section class="admin-section"><div class="admin-section-title"><h2>Reports</h2><span>${farmReports.length}</span></div><div class="pending-invites-list">${farmReports.map(r=>$T`<article class="report-card"><strong>${r.kind==="person"?$T`${esc(r.reported_name||$t("User"))} was reported`:$T`Message from ${esc(r.reported_name||$t("User"))}`}</strong><p>${esc(r.message_text||$t("Photo"))}</p><div class="pending-invite-meta">${esc($t(r.reason))} · reported by ${esc(r.reporter_name||$t("User"))} · ${esc(shortDate(r.created_at))}</div><div class="report-actions"><button class="danger small" type="button" data-report-delete="${attr(r.id)}">Delete message</button><button class="soft small" type="button" data-report-done="${attr(r.id)}">Dismiss</button></div></article>`).join("")}</div></section>`;
 }
 function wireReports(){
   const finish=async(id,removeMessage)=>{
     const report=farmReports.find(r=>String(r.id)===String(id));if(!report)return;
-    if(removeMessage&&!confirm("Delete this message for everyone?"))return;
+    if(removeMessage&&!confirm($t("Delete this message for everyone?")))return;
     try{
       if(removeMessage){
         const response=await apiFetch(`/api/messages/${encodeURIComponent(report.message_id)}`,{method:"DELETE"});
-        if(!response.ok&&response.status!==404)throw new Error("Could not delete the message.");
+        if(!response.ok&&response.status!==404)throw new Error($t("Could not delete the message."));
       }
       const response=await apiFetch(`/api/reports/${encodeURIComponent(id)}`,{method:"DELETE"});
-      if(!response.ok)throw new Error("Please try again.");
+      if(!response.ok)throw new Error($t("Please try again."));
       farmReports=farmReports.filter(r=>String(r.id)!==String(id));renderAdminUsers();
-    }catch(err){alert(err.message)}
+    }catch(err){alert($t(err.message))}
   };
   document.querySelectorAll("[data-report-delete]").forEach(b=>b.onclick=()=>finish(b.dataset.reportDelete,true));
   document.querySelectorAll("[data-report-done]").forEach(b=>b.onclick=()=>finish(b.dataset.reportDone,false));
 }
 
 function renderForgotPassword(message="",isError=false){
-  usePage(`<main class="screen auth-screen"><section class="auth-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Cattle Records</p><h1>Reset password</h1><p class="muted">Enter your account email and we'll send you a password reset link.</p>${message?`<p class="${isError?"auth-error":"auth-success"}">${esc(message)}</p>`:""}<form class="stack" id="forgotPasswordForm"><label class="field"><span>Email</span><input id="resetEmail" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com"></label><button class="primary" id="sendResetBtn" type="submit">Send reset link</button><button class="auth-link" id="backToLoginBtn" type="button">Back to sign in</button></form></section></main>`);
+  usePage($T`<main class="screen auth-screen"><section class="auth-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Cattle Records</p><h1>Reset password</h1><p class="muted">Enter your account email and we'll send you a password reset link.</p>${message?`<p class="${isError?"auth-error":"auth-success"}">${esc($t(message))}</p>`:""}<form class="stack" id="forgotPasswordForm"><label class="field"><span>Email</span><input id="resetEmail" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com"></label><button class="primary" id="sendResetBtn" type="submit">Send reset link</button><button class="auth-link" id="backToLoginBtn" type="button">Back to sign in</button></form></section></main>`);
   document.getElementById("backToLoginBtn").onclick=()=>appBack(()=>{view.page="login";render()});
   document.getElementById("forgotPasswordForm").onsubmit=async(event)=>{
     event.preventDefault();
     const btn=document.getElementById("sendResetBtn");
     const email=document.getElementById("resetEmail").value.trim();
-    btn.disabled=true;btn.textContent="Sending…";
+    btn.disabled=true;btn.textContent=$t("Sending…");
     try{
       const redirectTo=`${window.location.origin}${window.location.pathname}?reset=1`;
       const result=await authClient.requestPasswordReset({email,redirectTo});
-      if(result?.error)throw new Error(result.error.message||"Could not send reset email");
-      renderForgotPassword("If that email belongs to an account, a password reset link has been sent. Check your inbox and spam folder.",false);
-    }catch(err){console.error("Password reset request failed",err);renderForgotPassword(err.message||"Could not send reset email",true);}
+      if(result?.error)throw new Error(result.error.message||$t("Could not send reset email"));
+      renderForgotPassword($t("If that email belongs to an account, a password reset link has been sent. Check your inbox and spam folder."),false);
+    }catch(err){console.error("Password reset request failed",err);renderForgotPassword(err.message||$t("Could not send reset email"),true);}
   };
 }
 function renderResetPassword(token,message="",isError=false){
-  if(!token){view.page="login";return renderLogin("This password reset link is missing its reset token.");}
-  usePage(`<main class="screen auth-screen"><section class="auth-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Cattle Records</p><h1>Choose a new password</h1><p class="muted">Enter your new farm account password.</p>${message?`<p class="${isError?"auth-error":"auth-success"}">${esc(message)}</p>`:""}<form class="stack" id="resetPasswordForm"><label class="field"><span>New password</span><input id="newPassword" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters"></label><label class="field"><span>Confirm password</span><input id="confirmPassword" type="password" autocomplete="new-password" minlength="8" required placeholder="Enter it again"></label><button class="primary" id="savePasswordBtn" type="submit">Save new password</button></form></section></main>`);
+  if(!token){view.page="login";return renderLogin($t("This password reset link is missing its reset token."));}
+  usePage($T`<main class="screen auth-screen"><section class="auth-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Cattle Records</p><h1>Choose a new password</h1><p class="muted">Enter your new farm account password.</p>${message?`<p class="${isError?"auth-error":"auth-success"}">${esc($t(message))}</p>`:""}<form class="stack" id="resetPasswordForm"><label class="field"><span>New password</span><input id="newPassword" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters"></label><label class="field"><span>Confirm password</span><input id="confirmPassword" type="password" autocomplete="new-password" minlength="8" required placeholder="Enter it again"></label><button class="primary" id="savePasswordBtn" type="submit">Save new password</button></form></section></main>`);
   document.getElementById("resetPasswordForm").onsubmit=async(event)=>{
     event.preventDefault();
     const password=document.getElementById("newPassword").value;
     const confirm=document.getElementById("confirmPassword").value;
-    if(password!==confirm)return renderResetPassword(token,"The two passwords don't match.",true);
-    const btn=document.getElementById("savePasswordBtn");btn.disabled=true;btn.textContent="Saving…";
+    if(password!==confirm)return renderResetPassword(token,$t("The two passwords don't match."),true);
+    const btn=document.getElementById("savePasswordBtn");btn.disabled=true;btn.textContent=$t("Saving…");
     try{
       const result=await authClient.resetPassword({newPassword:password,token});
-      if(result?.error)throw new Error(result.error.message||"Could not reset password");
+      if(result?.error)throw new Error(result.error.message||$t("Could not reset password"));
       history.replaceState({},"",window.location.pathname);
       view.page="login";
-      renderLogin("Password changed. Sign in with your new password.",false);
-    }catch(err){console.error("Password reset failed",err);renderResetPassword(token,err.message||"Could not reset password",true);}
+      renderLogin($t("Password changed. Sign in with your new password."),false);
+    }catch(err){console.error("Password reset failed",err);renderResetPassword(token,err.message||$t("Could not reset password"),true);}
   };
 }
 function renderHome(){
   const latest=[...state.notes].sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp))[0]||null;
   const calved=state.cows.filter(c=>latestCurrentYearCalf(c)).length;
   const dead=state.cows.filter(c=>(latestCurrentYearCalf(c)&&latestCurrentYearCalf(c).dead)).length;
-  usePage(`<main class="screen home-screen"><header class="topbar"><div class="home-branding"><div class="app-brand">Cattle Records</div><h1 class="farm-name">${esc(state.farmName||"Cattle Records")}</h1></div><button class="icon-button" id="menuBtn" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></header><section class="home-actions"><button class="home-card" id="openCattle"><div class="home-card-row"><div class="home-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7.5C5.5 7.3 4.2 6.2 4 4.5M17 7.5c1.5-.2 2.8-1.3 3-3"/><path d="M7.5 8.5H4.5c.4 1.4 1.6 2.2 3.2 2.2M16.5 8.5h3c-.4 1.4-1.6 2.2-3.2 2.2"/><path d="M8 7h8c.6 2.5-.2 5.4-1 7.5.9.6 1.2 1.6 1 2.7-.3 1.7-1.9 2.8-4 2.8s-3.7-1.1-4-2.8c-.2-1.1.1-2.1 1-2.7C8.2 12.4 7.4 9.5 8 7Z"/><path d="M10.5 17.3h.01M13.5 17.3h.01"/></svg></div><div class="home-card-copy"><div class="home-card-title">Cattle</div><div class="home-card-sub">${state.cows.length} cows · ${calved} calved this year</div></div><span class="chevron">›</span></div></button><button class="home-card" id="openPasture"><div class="home-card-row"><div class="home-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M14.5 3.5V7.5h4"/><path d="m8.8 12.2 1.4 1.4 2.6-2.8M8.8 16.7h6.7"/></svg></div><div class="home-card-copy"><div class="home-card-title">Pasture Notes</div><div class="home-card-sub">${pastureHomeSub()}</div></div><span class="chevron">›</span></div></button><button class="home-card" id="openLists"><div class="home-card-row"><div class="home-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></svg></div><div class="home-card-copy"><div class="home-card-title">Lists</div><div class="home-card-sub">Shared cow lists for this farm</div></div><span class="chevron">›</span></div></button><button class="home-card" id="openChat"><div class="home-card-row"><div class="home-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v10.5H10l-4.5 3.5V16H4z"/><path d="M8 9.5h8M8 12.5h5"/></svg></div><div class="home-card-copy"><div class="home-card-title">Farm Chat</div><div class="home-card-sub">${latest?`${esc(latest.user)}: ${esc(latest.text||"Photo")}`:"No messages yet"}</div></div><div>${latest?`<div class="chat-preview-date">${shortDate(latest.timestamp)}</div>`:""}<span class="chevron">›</span></div></div></button></section>${offlineMode?'<div class="pasture-sync offline home-offline">No signal. Showing what is saved on this phone.</div>':""}<section class="home-summary"><div class="mini-stat"><strong>${state.cows.length}</strong><span>Total cows</span></div><div class="mini-stat"><strong>${calved}</strong><span>Calved ${currentYear()}</span></div><div class="mini-stat"><strong>${dead}</strong><span>Dead calf flags</span></div></section>
+  usePage($T`<main class="screen home-screen"><header class="topbar"><div class="home-branding"><div class="app-brand">Cattle Records</div><h1 class="farm-name">${esc(state.farmName||$t("Cattle Records"))}</h1></div><button class="icon-button" id="menuBtn" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></header><section class="home-actions"><button class="home-card" id="openCattle"><div class="home-card-row"><div class="home-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7.5C5.5 7.3 4.2 6.2 4 4.5M17 7.5c1.5-.2 2.8-1.3 3-3"/><path d="M7.5 8.5H4.5c.4 1.4 1.6 2.2 3.2 2.2M16.5 8.5h3c-.4 1.4-1.6 2.2-3.2 2.2"/><path d="M8 7h8c.6 2.5-.2 5.4-1 7.5.9.6 1.2 1.6 1 2.7-.3 1.7-1.9 2.8-4 2.8s-3.7-1.1-4-2.8c-.2-1.1.1-2.1 1-2.7C8.2 12.4 7.4 9.5 8 7Z"/><path d="M10.5 17.3h.01M13.5 17.3h.01"/></svg></div><div class="home-card-copy"><div class="home-card-title">Cattle</div><div class="home-card-sub">${state.cows.length} cows · ${calved} calved this year</div></div><span class="chevron">›</span></div></button><button class="home-card" id="openPasture"><div class="home-card-row"><div class="home-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M14.5 3.5V7.5h4"/><path d="m8.8 12.2 1.4 1.4 2.6-2.8M8.8 16.7h6.7"/></svg></div><div class="home-card-copy"><div class="home-card-title">Pasture Notes</div><div class="home-card-sub">${pastureHomeSub()}</div></div><span class="chevron">›</span></div></button><button class="home-card" id="openLists"><div class="home-card-row"><div class="home-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></svg></div><div class="home-card-copy"><div class="home-card-title">Lists</div><div class="home-card-sub">Shared cow lists for this farm</div></div><span class="chevron">›</span></div></button><button class="home-card" id="openChat"><div class="home-card-row"><div class="home-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v10.5H10l-4.5 3.5V16H4z"/><path d="M8 9.5h8M8 12.5h5"/></svg></div><div class="home-card-copy"><div class="home-card-title">Farm Chat</div><div class="home-card-sub">${latest?`${esc(latest.user)}: ${esc(latest.text||$t("Photo"))}`:$t("No messages yet")}</div></div><div>${latest?`<div class="chat-preview-date">${shortDate(latest.timestamp)}</div>`:""}<span class="chevron">›</span></div></div></button></section>${offlineMode?$t('<div class="pasture-sync offline home-offline">No signal. Showing what is saved on this phone.</div>'):""}<section class="home-summary"><div class="mini-stat"><strong>${state.cows.length}</strong><span>Total cows</span></div><div class="mini-stat"><strong>${calved}</strong><span>Calved ${currentYear()}</span></div><div class="mini-stat"><strong>${dead}</strong><span>Dead calf flags</span></div></section>
 <section class="home-ranch-scene" aria-hidden="true"></section>
 </main>`);
   document.getElementById("openCattle").onclick=()=>{view.cattleScrollTop=0;view.page="cattle";render();syncCowsFromNeon()};
@@ -1123,39 +1135,42 @@ const ACTIVITY_ICONS={
   list:'<path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>'
 };
 function activityIcon(type){return `<svg viewBox="0 0 24 24" aria-hidden="true">${ACTIVITY_ICONS[type]||ACTIVITY_ICONS.cow}</svg>`}
-function activityActionLabel(action){
-  return {created:"Added",create:"Added",updated:"Edited",update:"Renamed",deleted:"Deleted",delete:"Deleted",add_cow:"Added to",remove_cow:"Removed from"}[action]||"Changed";
+function activityMeta(item){
+  const type=String(item.entityType||"").replace(/_/g," ");
+  const english={created:$t("Added"),create:$t("Added"),updated:$t("Edited"),update:$t("Renamed"),deleted:$t("Deleted"),delete:$t("Deleted"),add_cow:$t("Added to"),remove_cow:$t("Removed from")};
+  const portuguese={created:$t("Inclusão de"),create:$t("Inclusão de"),updated:$t("Edição de"),update:$t("Novo nome de"),deleted:$t("Exclusão de"),delete:$t("Exclusão de"),add_cow:$t("Inclusão em"),remove_cow:$t("Remoção de")};
+  return isPortuguese()?`${portuguese[item.action]||$t("Alteração de")} ${$t(type)}`:`${english[item.action]||$t("Changed")} ${type}`;
 }
 function renderActivity(){
   const isAdmin=adminAccess===true;
   const rows=activityEntries.map(item=>`<article class="activity-item activity-${attr(item.action)}${isAdmin?' activity-admin-item':''}">
     <div class="activity-icon" aria-hidden="true">${activityIcon(item.entityType)}</div>
     <div class="activity-copy">
-      <div class="activity-description">${esc(item.description)}</div>
-      <div class="activity-meta"><span>${esc(activityActionLabel(item.action))} ${esc(String(item.entityType||"").replace(/_/g," "))}</span><span>·</span><time datetime="${attr(item.createdAt||"")}">${item.createdAt?esc(formatDateTime(item.createdAt)):"Unknown time"}</time></div>
+      <div class="activity-description">${esc(historyText(item.description))}</div>
+      <div class="activity-meta"><span>${esc(activityMeta(item))}</span><span>·</span><time datetime="${attr(item.createdAt||"")}">${item.createdAt?esc(formatDateTime(item.createdAt)):$t("Unknown time")}</time></div>
     </div>
-    ${isAdmin?`<button class="activity-delete-entry" type="button" data-delete-activity="${attr(item.id)}" aria-label="Delete activity entry" title="Delete activity entry">Delete</button>`:""}
+    ${isAdmin?$T`<button class="activity-delete-entry" type="button" data-delete-activity="${attr(item.id)}" aria-label="Delete activity entry" title="Delete activity entry">Delete</button>`:""}
   </article>`).join("");
-  usePage(`<main class="screen activity-screen">
+  usePage($T`<main class="screen activity-screen">
     <header class="topbar">
       <div class="back-title">
         <button class="icon-button" id="backActivity">←</button>
-        <div><p class="eyebrow">${esc(state.farmName||"Farm")}</p><h1 class="page-title">Activity</h1></div>
+        <div><p class="eyebrow">${esc(state.farmName||$t("Farm"))}</p><h1 class="page-title">Activity</h1></div>
       </div>
       <div class="activity-header-actions">
-        ${isAdmin?'<button class="danger-soft small" id="clearActivity" type="button">Clear</button>':''}
+        ${isAdmin?$t('<button class="danger-soft small" id="clearActivity" type="button">Clear</button>'):''}
         <button class="soft small" id="refreshActivity" type="button">Refresh</button>
       </div>
     </header>
-    <p class="activity-intro">Cattle record changes made by farm users.${isAdmin?' Admins can remove individual entries or clear older history.':''}</p>
+    <p class="activity-intro">Cattle record changes made by farm users.${isAdmin?$t(' Admins can remove individual entries or clear older history.'):''}</p>
     <section class="activity-list">
-      ${!activityLoaded?`<div class="activity-status"><span class="activity-spinner" aria-hidden="true"></span><span>Loading activity…</span></div>`:activityError?`<div class="empty activity-error"><strong>Could not load activity.</strong><br>${esc(activityError)}</div>`:rows||`<div class="empty"><strong>No activity yet.</strong><br>New cattle, calf, and owner changes will appear here.</div>`}
+      ${!activityLoaded?$T`<div class="activity-status"><span class="activity-spinner" aria-hidden="true"></span><span>Loading activity…</span></div>`:activityError?$T`<div class="empty activity-error"><strong>Could not load activity.</strong><br>${esc($t(activityError))}</div>`:rows||$T`<div class="empty"><strong>No activity yet.</strong><br>New cattle, calf, and owner changes will appear here.</div>`}
     </section>
   </main>`);
   document.getElementById("backActivity").onclick=()=>appBack(()=>{view.page="home";render()});
   document.getElementById("refreshActivity").onclick=async()=>{
     const btn=document.getElementById("refreshActivity");
-    btn.disabled=true;btn.textContent="Refreshing…";
+    btn.disabled=true;btn.textContent=$t("Refreshing…");
     await syncActivityFromNeon();
   };
   const clearBtn=document.getElementById("clearActivity");
@@ -1164,18 +1179,18 @@ function renderActivity(){
     btn.onclick=async()=>{
       const id=btn.dataset.deleteActivity;
       const item=activityEntries.find(entry=>String(entry.id)===String(id));
-      const label=item?.description||"this activity entry";
-      if(!confirm(`Delete "${label}" from Activity? This cannot be undone.`))return;
-      btn.disabled=true;btn.textContent="Deleting…";
+      const label=historyText(item?.description)||$t("this activity entry");
+      if(!confirm($T`Delete "${label}" from Activity? This cannot be undone.`))return;
+      btn.disabled=true;btn.textContent=$t("Deleting…");
       try{
         const response=await apiFetch(`/api/activity/${encodeURIComponent(id)}`,{method:"DELETE"});
         const data=await response.json().catch(()=>({}));
-        if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not delete activity");
+        if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not delete activity"));
         activityEntries=activityEntries.filter(entry=>String(entry.id)!==String(id));
         renderActivity();
       }catch(err){
-        alert(`Could not delete activity. ${err.message}`);
-        btn.disabled=false;btn.textContent="Delete";
+        alert($T`Could not delete activity. ${$t(err.message)}`);
+        btn.disabled=false;btn.textContent=$t("Delete");
       }
     };
   });
@@ -1183,7 +1198,7 @@ function renderActivity(){
 
 function showClearActivityModal(){
   if(adminAccess!==true)return;
-  openModal(`<form class="modal-card" id="clearActivityForm">
+  openModal($T`<form class="modal-card" id="clearActivityForm">
     <div class="section-heading"><div><p class="eyebrow">Activity</p><h2>Clear history</h2></div><button class="icon-button" id="closeClearActivity" type="button">×</button></div>
     <p class="muted admin-modal-copy">Choose how much activity history to permanently remove. Cattle, calf, and owner records themselves are not affected.</p>
     <div class="stack">
@@ -1218,30 +1233,30 @@ function showClearActivityModal(){
       let body;let wording;
       if(mode.value.startsWith("older_")){
         const days=Number(mode.value.split("_")[1]);
-        body={mode:"older_than_days",days};wording=`activity older than ${days} days`;
+        body={mode:"older_than_days",days};wording=$T`activity older than ${days} days`;
       }else if(mode.value==="custom_days"){
         const days=Number(document.getElementById("customActivityDays").value);
-        if(!Number.isInteger(days)||days<1||days>3650){alert("Enter a whole number of days from 1 to 3650.");return}
-        body={mode:"older_than_days",days};wording=`activity older than ${days} days`;
+        if(!Number.isInteger(days)||days<1||days>3650){alert($t("Enter a whole number of days from 1 to 3650."));return}
+        body={mode:"older_than_days",days};wording=$T`activity older than ${days} days`;
       }else if(mode.value==="before_date"){
         const beforeDate=document.getElementById("activityBeforeDate").value;
-        if(!beforeDate){alert("Choose a date first.");return}
-        body={mode:"before_date",before_date:beforeDate};wording=`activity before ${beforeDate}`;
+        if(!beforeDate){alert($t("Choose a date first."));return}
+        body={mode:"before_date",before_date:beforeDate};wording=$T`activity before ${beforeDate}`;
       }else{
-        body={mode:"all"};wording="ALL activity history";
+        body={mode:"all"};wording=$t("ALL activity history");
       }
-      if(!confirm(`Permanently delete ${wording}? This cannot be undone.`))return;
-      const btn=document.getElementById("confirmClearActivity");btn.disabled=true;btn.textContent="Deleting…";
+      if(!confirm($T`Permanently delete ${wording}? This cannot be undone.`))return;
+      const btn=document.getElementById("confirmClearActivity");btn.disabled=true;btn.textContent=$t("Deleting…");
       try{
         const response=await apiFetch("/api/activity/clear",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
         const data=await response.json().catch(()=>({}));
-        if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not clear activity");
+        if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not clear activity"));
         closeModal();
         await syncActivityFromNeon();
-        alert(`${Number(data.deleted)||0} activity ${Number(data.deleted)===1?"entry":"entries"} deleted.`);
+        alert($T`${Number(data.deleted)||0} activity ${Number(data.deleted)===1?$t("entry"):$t("entries")} deleted.`);
       }catch(err){
-        alert(`Could not clear activity. ${err.message}`);
-        btn.disabled=false;btn.textContent="Delete activity";
+        alert($T`Could not clear activity. ${$t(err.message)}`);
+        btn.disabled=false;btn.textContent=$t("Delete activity");
       }
     };
   });
@@ -1255,7 +1270,7 @@ function renderCattle(){
     cows=cows.filter(c=>c.brand.toLowerCase().includes(q));
   }
 
-  usePage(`<main class="screen cattle-screen">
+  usePage($T`<main class="screen cattle-screen">
     <header class="topbar cattle-fixed-header">
       <div class="back-title">
         <button class="icon-button" id="backHome">←</button>
@@ -1275,18 +1290,18 @@ function renderCattle(){
       <button class="soft" id="ownersBtn">Owners</button>
     </section>
 
-    ${view.ownerFilter?`<div class="filter-bar"><span>Owner: ${esc(view.ownerFilter==="__NO_OWNER__"?"No owner":view.ownerFilter)}</span><button class="link-btn" id="clearOwner">Clear</button></div>`:""}
+    ${view.ownerFilter?$T`<div class="filter-bar"><span>Owner: ${esc(view.ownerFilter==="__NO_OWNER__"?$t("No owner"):view.ownerFilter)}</span><button class="link-btn" id="clearOwner">Clear</button></div>`:""}
 
-    <div class="cattle-count">${cows.length} ${cows.length===1?"cow":"cows"}</div>
+    <div class="cattle-count">${cows.length} ${cows.length===1?$t("cow"):$t("cows")}</div>
 
     <section class="cattle-grid">
       ${cows.length?cows.map(c=>{
         const latest=latestCurrentYearCalf(c);
         return `<button class="cattle-number ${latest?(latest.dead?"dead":"calved"):"open"}" data-cow="${c.id}">
           <span class="cattle-brand">${esc(c.brand)}</span>
-          <span class="cattle-calving">${latest?`${monthName(latest.month)} ${latest.year}`:"Not calved"}</span>
+          <span class="cattle-calving">${latest?`${monthName(latest.month)} ${latest.year}`:$t("Not calved")}</span>
         </button>`;
-      }).join(""):`<div class="empty" style="grid-column:1/-1">${state.cows.length?"No cows found.":"<strong>No cows yet.</strong><br>Tap + Add to add your first cow."}</div>`}
+      }).join(""):`<div class="empty" style="grid-column:1/-1">${state.cows.length?$t("No cows found."):$t("<strong>No cows yet.</strong><br>Tap + Add to add your first cow.")}</div>`}
     </section>
   </main>`);
 
@@ -1333,7 +1348,7 @@ function renderCow(){
   if(!cow){view.page="cattle";return render()}
   const calves=sortedCalves(cow);
 
-  usePage(`<main class="cow-page-fixed">
+  usePage($T`<main class="cow-page-fixed">
     <header class="cow-fixed-top">
       <button class="icon-button" id="backCattle">←</button>
       <button class="icon-button" id="cowMenuBtn">•••</button>
@@ -1365,15 +1380,15 @@ function renderCow(){
         ${calves.length?calves.map(c=>{
           const note=String(c.notes||"").trim();
           const shortNote=note.length>80?note.slice(0,77).trimEnd()+"…":note;
-          const meta=[c.gender,c.color,shortNote].filter(Boolean).join(" · ");
+          const meta=[$t(c.gender),c.color,shortNote].filter(Boolean).join(" · ");
           return `<button class="calf-card" data-calf="${c.id}" ${note?`title="${attr(note)}"`:""}>
             <div class="calf-top">
               <span class="calf-date">${fullMonthName(c.month)} ${c.year}</span>
-              ${c.dead?`<span class="dead-badge">Died</span>`:""}
+              ${c.dead?$T`<span class="dead-badge">Died</span>`:""}
             </div>
-            <div class="calf-meta">${meta?esc(meta):"No extra information"}</div>
+            <div class="calf-meta">${meta?esc(meta):$t("No extra information")}</div>
           </button>`;
-        }).join(""):`<div class="empty">No calf records yet.</div>`}
+        }).join(""):$T`<div class="empty">No calf records yet.</div>`}
       </div>
 
       <button class="scorecard-link cow-fixed-scorecard" id="scorecardBtn">
@@ -1391,9 +1406,9 @@ function renderCow(){
       const owner=await ensureOwnerByName(newName);
       const response=await apiFetch(`/api/cows/${encodeURIComponent(cow.id)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({owner_id:owner?.id||null})});
       const data=await response.json();
-      if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not update owner");
+      if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not update owner"));
       cow.ownerId=data.cow.owner_id||null;cow.owner=owner?.name||"";cow.updatedAt=data.cow.updated_at||null;saveState();
-    }catch(err){cow.owner=oldOwner;cow.ownerId=oldOwnerId;input.value=oldOwner;alert(`Could not update owner. ${err.message}`)}
+    }catch(err){cow.owner=oldOwner;cow.ownerId=oldOwnerId;input.value=oldOwner;alert($T`Could not update owner. ${$t(err.message)}`)}
     finally{input.disabled=false}
   };
   document.getElementById("addCalfBtn").onclick=()=>showCalfModal(cow,null);
@@ -1424,8 +1439,8 @@ function renderHerdScorecard(){
   const firstYear=firstYears.length?Math.min(...firstYears):currentYear();
   const rows=Array.from({length:Math.max(1,currentYear()-firstYear+1)},(_,i)=>herdStatsForYear(firstYear+i));
   const now=herdStatsForYear(currentYear());
-  usePage(`<main class="screen">
-    <header class="topbar"><div class="back-title"><button class="icon-button" id="backCattle">←</button><div><p class="eyebrow">${esc(state.farmName||"Farm")}</p><h1 class="page-title">Herd Scorecard</h1></div></div></header>
+  usePage($T`<main class="screen">
+    <header class="topbar"><div class="back-title"><button class="icon-button" id="backCattle">←</button><div><p class="eyebrow">${esc(state.farmName||$t("Farm"))}</p><h1 class="page-title">Herd Scorecard</h1></div></div></header>
     <p class="score-year-label">${currentYear()} herd results</p>
     <section class="score-summary">
       <div class="score-summary-card"><strong>${pct(now.calvingRate)}</strong><span>Calving rate</span></div>
@@ -1494,13 +1509,13 @@ function renderWorstPerformance(){
   const {years,rows}=performanceRows();
   const yearRange=`${years[0]}–${years[years.length-1]}`;
   const statusCell=(status)=>{
-    if(status==="live")return '<span class="performance-status performance-live" title="Live calf" aria-label="Live calf">✓</span>';
-    if(status==="dead")return '<span class="performance-status performance-dead" title="Calf died" aria-label="Calf died">✕</span>';
-    if(status==="na")return '<span class="performance-status performance-na" title="Not yet eligible" aria-label="Not yet eligible"></span>';
-    return '<span class="performance-status performance-missed" title="Did not calve" aria-label="Did not calve"></span>';
+    if(status==="live")return $t('<span class="performance-status performance-live" title="Live calf" aria-label="Live calf">✓</span>');
+    if(status==="dead")return $t('<span class="performance-status performance-dead" title="Calf died" aria-label="Calf died">✕</span>');
+    if(status==="na")return $t('<span class="performance-status performance-na" title="Not yet eligible" aria-label="Not yet eligible"></span>');
+    return $t('<span class="performance-status performance-missed" title="Did not calve" aria-label="Did not calve"></span>');
   };
   const statusTdClass=(status)=>status==="na"?"performance-cell-na":status==="missed"?"performance-cell-missed":"";
-  usePage(`<main class="screen performance-screen">
+  usePage($T`<main class="screen performance-screen">
     <header class="topbar"><div class="back-title"><button class="icon-button" id="backScorecard">←</button><div><p class="eyebrow">Herd Scorecard</p><h1 class="page-title">Worst performers</h1></div></div></header>
     <p class="performance-intro">The lowest live-calf rates (up to 20 cows) from the five completed years ${yearRange}. The current year is shown only for reference and does not affect ranking.</p>
     <div class="performance-table-wrap"><table class="performance-table">
@@ -1511,7 +1526,7 @@ function renderWorstPerformance(){
         ${years.map(y=>`<td class="${statusTdClass(row.byYear[y])}">${statusCell(row.byYear[y])}</td>`).join("")}
         <td class="performance-pct">${Math.round(row.livePct)}%</td>
         <td class="performance-current">${row.currentMonth?esc(row.currentMonth):"—"}</td>
-      </tr>`).join(""):`<tr><td colspan="9" class="performance-empty">No cows have completed-year calving history yet.</td></tr>`}</tbody>
+      </tr>`).join(""):$T`<tr><td colspan="9" class="performance-empty">No cows have completed-year calving history yet.</td></tr>`}</tbody>
     </table></div>
     <div class="performance-legend"><span><b class="legend-check">✓</b> live calf</span><span><b class="legend-dead">✕</b> calf died</span><span><b class="legend-blank"></b> no calf</span><span><b class="legend-na"></b> not yet eligible</span></div>
     <p class="herd-score-note">Live % = years with a live calf ÷ eligible completed years. A cow becomes eligible in the year of her first recorded calf. Current-year calving month is excluded from the percentage and ranking.</p>
@@ -1526,9 +1541,9 @@ function renderWorstPerformance(){
   });
 }
 function renderLists(){
-  usePage(`<main class="screen lists-screen">
-    <header class="topbar"><div class="back-title"><button class="icon-button" id="backListsHome">←</button><div><p class="eyebrow">${esc(state.farmName||"Farm")}</p><h1 class="page-title">Lists</h1></div></div><button class="primary small" id="newListBtn">+ New</button></header>
-    ${!cowListsLoaded?'<div class="empty">Loading shared lists…</div>':cowListsError?`<div class="empty"><strong>Could not load lists.</strong><br>${esc(cowListsError)}</div>`:cowLists.length?`<section class="cow-lists-grid">${cowLists.map(list=>`<button class="cow-list-card" data-list-id="${attr(list.id)}"><div><strong>${esc(list.name)}</strong><span>${list.cows.length} ${list.cows.length===1?"cow":"cows"}</span>${list.createdAt?`<span class="cow-list-created">Created ${esc(new Intl.DateTimeFormat("en",{month:"short",day:"numeric",year:"numeric"}).format(new Date(list.createdAt)))}</span>`:""}</div><span class="chevron">›</span></button>`).join("")}</section>`:'<div class="empty"><strong>No lists yet.</strong><br>Create a list such as “Cull cows 2026”.</div>'}
+  usePage($T`<main class="screen lists-screen">
+    <header class="topbar"><div class="back-title"><button class="icon-button" id="backListsHome">←</button><div><p class="eyebrow">${esc(state.farmName||$t("Farm"))}</p><h1 class="page-title">Lists</h1></div></div><button class="primary small" id="newListBtn">+ New</button></header>
+    ${!cowListsLoaded?$t('<div class="empty">Loading shared lists…</div>'):cowListsError?$T`<div class="empty"><strong>Could not load lists.</strong><br>${esc($t(cowListsError))}</div>`:cowLists.length?`<section class="cow-lists-grid">${cowLists.map(list=>`<button class="cow-list-card" data-list-id="${attr(list.id)}"><div><strong>${esc(list.name)}</strong><span>${list.cows.length} ${list.cows.length===1?$t("cow"):$t("cows")}</span>${list.createdAt?$T`<span class="cow-list-created">Created ${esc(new Intl.DateTimeFormat(dateLocale(),{month:"short",day:"numeric",year:"numeric"}).format(new Date(list.createdAt)))}</span>`:""}</div><span class="chevron">›</span></button>`).join("")}</section>`:$t('<div class="empty"><strong>No lists yet.</strong><br>Create a list such as “Cull cows 2026”.</div>')}
   </main>`);
   document.getElementById("backListsHome").onclick=()=>appBack(()=>{view.page="home";render()});
   document.getElementById("newListBtn").onclick=()=>showCreateListModal();
@@ -1537,9 +1552,9 @@ function renderLists(){
 function renderListDetail(){
   const list=cowListById(view.listId);
   if(cowListsLoaded&&!list){view.page="lists";return render()}
-  usePage(`<main class="screen lists-screen">
-    <header class="topbar"><div class="back-title"><button class="icon-button" id="backAllLists">←</button><div><p class="eyebrow">Cow list</p><h1 class="page-title">${esc(list?.name||"Loading…")}</h1></div></div>${list?'<button class="icon-button" id="listMenuBtn">•••</button>':''}</header>
-    ${!list?'<div class="empty">Loading list…</div>':list.cows.length?`<section class="list-cows-grid">${[...list.cows].sort((a,b)=>a.brand.localeCompare(b.brand,undefined,{numeric:true,sensitivity:"base"})).map(item=>`<div class="list-cow-row"><button class="list-cow-open" data-list-cow="${attr(item.cowId)}"><span class="list-cow-number">${esc(item.brand)}</span><span>Open profile ›</span></button><button class="list-cow-remove" data-remove-list-cow="${attr(item.cowId)}" aria-label="Remove cow ${attr(item.brand)} from list">×</button></div>`).join("")}</section>`:'<div class="empty"><strong>No cows in this list yet.</strong><br>Open a cow profile, tap •••, then choose Add to list.</div>'}
+  usePage($T`<main class="screen lists-screen">
+    <header class="topbar"><div class="back-title"><button class="icon-button" id="backAllLists">←</button><div><p class="eyebrow">Cow list</p><h1 class="page-title">${esc(list?.name||$t("Loading…"))}</h1></div></div>${list?'<button class="icon-button" id="listMenuBtn">•••</button>':''}</header>
+    ${!list?$t('<div class="empty">Loading list…</div>'):list.cows.length?`<section class="list-cows-grid">${[...list.cows].sort((a,b)=>a.brand.localeCompare(b.brand,undefined,{numeric:true,sensitivity:"base"})).map(item=>$T`<div class="list-cow-row"><button class="list-cow-open" data-list-cow="${attr(item.cowId)}"><span class="list-cow-number">${esc(item.brand)}</span><span>Open profile ›</span></button><button class="list-cow-remove" data-remove-list-cow="${attr(item.cowId)}" aria-label="Remove cow ${attr(item.brand)} from list">×</button></div>`).join("")}</section>`:$t('<div class="empty"><strong>No cows in this list yet.</strong><br>Open a cow profile, tap •••, then choose Add to list.</div>')}
   </main>`);
   document.getElementById("backAllLists").onclick=()=>appBack(()=>{view.page="lists";render()});
   const menu=document.getElementById("listMenuBtn");if(menu)menu.onclick=()=>showListMenu(list);
@@ -1547,62 +1562,62 @@ function renderListDetail(){
   document.querySelectorAll("[data-remove-list-cow]").forEach(button=>button.onclick=async()=>{
     const cowId=button.dataset.removeListCow;
     const cow=state.cows.find(c=>String(c.id)===String(cowId));
-    if(!confirm(`Remove cow ${cow?.brand||""} from ${list.name}?`))return;
+    if(!confirm($T`Remove cow ${cow?.brand||""} from ${list.name}?`))return;
     button.disabled=true;
     try{
       const response=await apiFetch(`/api/lists/${encodeURIComponent(list.id)}/cows/${encodeURIComponent(cowId)}`,{method:"DELETE"});
       const data=await response.json().catch(()=>({}));
-      if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not remove cow");
+      if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not remove cow"));
       await syncCowListsFromNeon({rerender:false});
       render();
-    }catch(err){alert(`Could not remove cow from the list. ${err.message}`);button.disabled=false}
+    }catch(err){alert($T`Could not remove cow from the list. ${$t(err.message)}`);button.disabled=false}
   });
 }
 function showCreateListModal({cowId=null}={}){
-  openModal(`<form class="modal-card" id="createListForm"><p class="eyebrow">Cow lists</p><h2>Create new list</h2><div class="stack"><label><span>List name</span><input id="newListName" maxlength="100" required placeholder="e.g. Cull cows ${currentYear()}"></label></div><div class="modal-actions"><button type="button" class="soft" id="cancelCreateList">Cancel</button><button type="submit" class="primary" id="saveNewList">Create${cowId?" & add cow":""}</button></div></form>`,()=>{
+  openModal($T`<form class="modal-card" id="createListForm"><p class="eyebrow">Cow lists</p><h2>Create new list</h2><div class="stack"><label><span>List name</span><input id="newListName" maxlength="100" required placeholder="e.g. Cull cows ${currentYear()}"></label></div><div class="modal-actions"><button type="button" class="soft" id="cancelCreateList">Cancel</button><button type="submit" class="primary" id="saveNewList">Create${cowId?$t(" & add cow"):""}</button></div></form>`,()=>{
     document.getElementById("cancelCreateList").onclick=closeModal;
     document.getElementById("createListForm").onsubmit=async event=>{
       event.preventDefault();
       const btn=document.getElementById("saveNewList");
       const name=document.getElementById("newListName").value.trim();
       if(!name)return;
-      btn.disabled=true;btn.textContent="Creating…";
+      btn.disabled=true;btn.textContent=$t("Creating…");
       try{
         const list=await createCowList(name);
         if(cowId&&list?.id)await addCowToList(list.id,cowId);
         closeModal();
         if(view.page==="lists"||view.page==="listDetail")render();
-      }catch(err){alert(`Could not create list. ${err.message}`);btn.disabled=false;btn.textContent=cowId?"Create & add cow":"Create"}
+      }catch(err){alert($T`Could not create list. ${$t(err.message)}`);btn.disabled=false;btn.textContent=cowId?$t("Create & add cow"):$t("Create")}
     };
   });
   requestAnimationFrame(()=>document.getElementById("newListName")?.focus());
 }
 async function showAddToListModal(cow){
-  openModal(`<div class="modal-card"><p class="eyebrow">Cow ${esc(cow.brand)}</p><h2>Add to list</h2><p class="muted">Loading shared farm lists…</p></div>`);
+  openModal($T`<div class="modal-card"><p class="eyebrow">Cow ${esc(cow.brand)}</p><h2>Add to list</h2><p class="muted">Loading shared farm lists…</p></div>`);
   await syncCowListsFromNeon({rerender:false});
-  openModal(`<div class="modal-card"><div class="section-heading"><div><p class="eyebrow">Cow ${esc(cow.brand)}</p><h2>Add to list</h2></div><button class="icon-button" id="closeAddToList">×</button></div>${cowListsError?`<div class="empty">${esc(cowListsError)}</div>`:`<div class="menu-list add-to-list-choices">${cowLists.map(list=>{const already=list.cows.some(item=>String(item.cowId)===String(cow.id));return `<button class="soft add-list-choice ${already?"already-added":""}" data-add-list="${attr(list.id)}" ${already?"disabled":""}><span>${esc(list.name)}</span><span>${already?"✓ Added":"Add"}</span></button>`}).join("")}<button class="primary" id="createListFromCow">+ Create new list</button></div>`}</div>`,()=>{
+  openModal($T`<div class="modal-card"><div class="section-heading"><div><p class="eyebrow">Cow ${esc(cow.brand)}</p><h2>Add to list</h2></div><button class="icon-button" id="closeAddToList">×</button></div>${cowListsError?`<div class="empty">${esc($t(cowListsError))}</div>`:$T`<div class="menu-list add-to-list-choices">${cowLists.map(list=>{const already=list.cows.some(item=>String(item.cowId)===String(cow.id));return `<button class="soft add-list-choice ${already?"already-added":""}" data-add-list="${attr(list.id)}" ${already?"disabled":""}><span>${esc(list.name)}</span><span>${already?$t("✓ Added"):$t("Add")}</span></button>`}).join("")}<button class="primary" id="createListFromCow">+ Create new list</button></div>`}</div>`,()=>{
     document.getElementById("closeAddToList").onclick=closeModal;
     const create=document.getElementById("createListFromCow");if(create)create.onclick=()=>showCreateListModal({cowId:cow.id});
     document.querySelectorAll("[data-add-list]").forEach(button=>button.onclick=async()=>{
-      const original=button.innerHTML;button.disabled=true;button.innerHTML='<span>Adding…</span>';
-      try{await addCowToList(button.dataset.addList,cow.id);button.innerHTML='<span>Added</span><span>✓</span>';setTimeout(closeModal,350)}
-      catch(err){alert(`Could not add cow to the list. ${err.message}`);button.disabled=false;button.innerHTML=original}
+      const original=button.innerHTML;button.disabled=true;button.innerHTML=$t('<span>Adding…</span>');
+      try{await addCowToList(button.dataset.addList,cow.id);button.innerHTML=$t('<span>Added</span><span>✓</span>');setTimeout(closeModal,350)}
+      catch(err){alert($T`Could not add cow to the list. ${$t(err.message)}`);button.disabled=false;button.innerHTML=original}
     });
   });
 }
 function showListMenu(list){
-  openModal(`<div class="modal-card"><p class="eyebrow">${esc(list.name)}</p><h2>List options</h2><div class="menu-list" style="margin-top:14px"><button class="soft" id="renameList">Rename list</button><button class="danger" id="deleteList">Delete list</button><button class="soft" id="closeListMenu">Cancel</button></div></div>`,()=>{
+  openModal($T`<div class="modal-card"><p class="eyebrow">${esc(list.name)}</p><h2>List options</h2><div class="menu-list" style="margin-top:14px"><button class="soft" id="renameList">Rename list</button><button class="danger" id="deleteList">Delete list</button><button class="soft" id="closeListMenu">Cancel</button></div></div>`,()=>{
     document.getElementById("closeListMenu").onclick=closeModal;
     document.getElementById("renameList").onclick=()=>{
-      openModal(`<form class="modal-card" id="renameListForm"><p class="eyebrow">Cow list</p><h2>Rename list</h2><div class="stack"><label><span>List name</span><input id="renameListName" maxlength="100" required value="${attr(list.name)}"></label></div><div class="modal-actions"><button type="button" class="soft" id="cancelRenameList">Cancel</button><button type="submit" class="primary" id="saveRenameList">Save</button></div></form>`,()=>{
+      openModal($T`<form class="modal-card" id="renameListForm"><p class="eyebrow">Cow list</p><h2>Rename list</h2><div class="stack"><label><span>List name</span><input id="renameListName" maxlength="100" required value="${attr(list.name)}"></label></div><div class="modal-actions"><button type="button" class="soft" id="cancelRenameList">Cancel</button><button type="submit" class="primary" id="saveRenameList">Save</button></div></form>`,()=>{
         document.getElementById("cancelRenameList").onclick=closeModal;
-        document.getElementById("renameListForm").onsubmit=async event=>{event.preventDefault();const btn=document.getElementById("saveRenameList");const name=document.getElementById("renameListName").value.trim();if(!name)return;btn.disabled=true;btn.textContent="Saving…";try{const response=await apiFetch(`/api/lists/${encodeURIComponent(list.id)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({name})});const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not rename list");await syncCowListsFromNeon({rerender:false});closeModal();render()}catch(err){alert(`Could not rename list. ${err.message}`);btn.disabled=false;btn.textContent="Save"}};
+        document.getElementById("renameListForm").onsubmit=async event=>{event.preventDefault();const btn=document.getElementById("saveRenameList");const name=document.getElementById("renameListName").value.trim();if(!name)return;btn.disabled=true;btn.textContent=$t("Saving…");try{const response=await apiFetch(`/api/lists/${encodeURIComponent(list.id)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({name})});const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not rename list"));await syncCowListsFromNeon({rerender:false});closeModal();render()}catch(err){alert($T`Could not rename list. ${$t(err.message)}`);btn.disabled=false;btn.textContent=$t("Save")}};
       });
     };
     document.getElementById("deleteList").onclick=async()=>{
-      if(!confirm(`Delete the list “${list.name}”? The cows and their records will not be deleted.`))return;
-      const btn=document.getElementById("deleteList");btn.disabled=true;btn.textContent="Deleting…";
-      try{const response=await apiFetch(`/api/lists/${encodeURIComponent(list.id)}`,{method:"DELETE"});const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not delete list");await syncCowListsFromNeon({rerender:false});closeModal();view.listId=null;view.page="lists";render()}catch(err){alert(`Could not delete list. ${err.message}`);btn.disabled=false;btn.textContent="Delete list"}
+      if(!confirm($T`Delete the list “${list.name}”? The cows and their records will not be deleted.`))return;
+      const btn=document.getElementById("deleteList");btn.disabled=true;btn.textContent=$t("Deleting…");
+      try{const response=await apiFetch(`/api/lists/${encodeURIComponent(list.id)}`,{method:"DELETE"});const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not delete list"));await syncCowListsFromNeon({rerender:false});closeModal();view.listId=null;view.page="lists";render()}catch(err){alert($T`Could not delete list. ${$t(err.message)}`);btn.disabled=false;btn.textContent=$t("Delete list")}
     };
   });
 }
@@ -1620,18 +1635,18 @@ function renderScorecard(){
     const yc=asc.filter(c=>c.year===year);
     const first=yc[0]||null;
     let interval="—";
-    if(first&&prev) interval=`${monthsApart(prev,first)} mo`;
+    if(first&&prev) interval=$T`${monthsApart(prev,first)} mo`;
     if(first) prev=yc[yc.length-1];
     const dead=yc.some(c=>c.dead);
     return {
       year,
       birth:first?`${monthName(first.month)} ${first.year}`:"—",
-      result:first?(dead?"Dead":"Live"):"—",
+      result:first?(dead?$t("Dead"):$t("Live")):"—",
       interval
     };
   });
 
-  usePage(`<main class="screen">
+  usePage($T`<main class="screen">
     <header class="topbar">
       <div class="back-title">
         <button class="icon-button" id="backCow">←</button>
@@ -1646,7 +1661,7 @@ function renderScorecard(){
       <div class="score-summary-card"><strong>${pct(s.calvingRate)}</strong><span>Calving rate</span></div>
       <div class="score-summary-card"><strong>${pct(s.survival)}</strong><span>Calf survival</span></div>
       <div class="score-summary-card"><strong>${pct(s.deadRate)}</strong><span>Dead calf rate</span></div>
-      <div class="score-summary-card"><strong>${s.avgInterval==null?"—":s.avgInterval.toFixed(1)+" mo"}</strong><span>Avg. calving interval</span></div>
+      <div class="score-summary-card"><strong>${s.avgInterval==null?"—":s.avgInterval.toFixed(1)+$t(" mo")}</strong><span>Avg. calving interval</span></div>
     </section>
 
     <div class="score-table-wrap">
@@ -1672,7 +1687,7 @@ function renderScorecard(){
             <th>Total</th>
             <td>${s.total} calves</td>
             <td>${s.live} live · ${s.dead} dead</td>
-            <td>${s.avgInterval==null?"—":s.avgInterval.toFixed(1)+" mo avg"}</td>
+            <td>${s.avgInterval==null?"—":s.avgInterval.toFixed(1)+$t(" mo avg")}</td>
           </tr>
         </tfoot>
       </table>
@@ -1687,11 +1702,11 @@ async function syncMessagesFromNeon({rerender=true}={}){
     try{
       const response=await apiFetch("/api/messages",{headers:{Accept:"application/json"},cache:"no-store"});
       const data=await response.json();
-      if(!response.ok||!data.ok||!Array.isArray(data.messages))throw new Error(data.error||data.message||"Could not load messages");
+      if(!response.ok||!data.ok||!Array.isArray(data.messages))throw new Error(data.error||data.message||$t("Could not load messages"));
       state.notes=data.messages.map(m=>({
         id:m.id,
         authUserId:m.auth_user_id||"",
-        user:m.display_name||"User",
+        user:m.display_name||$t("User"),
         timestamp:m.created_at,
         text:m.message_text||"",
         photo:m.photo_url||null,
@@ -1758,7 +1773,7 @@ function renderChatTextWithCowLinks(text){
   for(const match of chosen){
     html+=esc(value.slice(pos,match.start));
     const shown=value.slice(match.start,match.end);
-    html+=`<button class="message-cow-link inline" type="button" data-chat-cow="${attr(match.cow.id)}" aria-label="Open cow ${attr(match.cow.brand)}">${esc(shown)}</button>`;
+    html+=$T`<button class="message-cow-link inline" type="button" data-chat-cow="${attr(match.cow.id)}" aria-label="Open cow ${attr(match.cow.brand)}">${esc(shown)}</button>`;
     pos=match.end;
   }
 
@@ -1773,11 +1788,11 @@ function isMyMessage(n){return n.authUserId&&state.memberId?String(n.authUserId)
 function chatPeopleCount(notes){return new Set(notes.map(n=>n.user)).size}
 function chatDayLabel(iso){
   const d=new Date(iso),today=new Date(),y=new Date();y.setDate(today.getDate()-1);
-  if(d.toDateString()===today.toDateString())return "Today";
-  if(d.toDateString()===y.toDateString())return "Yesterday";
-  return new Intl.DateTimeFormat("en",{weekday:"short",month:"short",day:"numeric",...(d.getFullYear()!==today.getFullYear()?{year:"numeric"}:{})}).format(d);
+  if(d.toDateString()===today.toDateString())return $t("Today");
+  if(d.toDateString()===y.toDateString())return $t("Yesterday");
+  return new Intl.DateTimeFormat(dateLocale(),{weekday:"short",month:"short",day:"numeric",...(d.getFullYear()!==today.getFullYear()?{year:"numeric"}:{})}).format(d);
 }
-function chatTime(iso){return new Intl.DateTimeFormat("en",{hour:"numeric",minute:"2-digit"}).format(new Date(iso))}
+function chatTime(iso){return new Intl.DateTimeFormat(dateLocale(),{hour:"numeric",minute:"2-digit"}).format(new Date(iso))}
 function renderChatMessages(notes){
   let html="",lastDay="";
   notes.forEach((n,i)=>{
@@ -1787,11 +1802,11 @@ function renderChatMessages(notes){
     const near=(a,b)=>a&&b&&a.user===b.user&&new Date(a.timestamp).toDateString()===new Date(b.timestamp).toDateString()&&Math.abs(new Date(b.timestamp)-new Date(a.timestamp))<5*60*1000;
     const first=!near(prev,n),last=!near(n,next);
     const me=isMyMessage(n);
-    html+=`<div class="message-row ${me?"me":"them"} ${first?"first":""} ${last?"last":""}">
+    html+=$T`<div class="message-row ${me?"me":"them"} ${first?"first":""} ${last?"last":""}">
       ${me?"":`<div class="chat-avatar" style="background:${chatColor(n.user)}" ${last?"":"data-hidden"} aria-hidden="true">${esc(chatInitials(n.user))}</div>`}
       <article class="message-bubble ${n.photo?"has-photo":""}" data-message-id="${attr(n.id)}">
         ${!me&&first?`<div class="message-author" style="color:${chatColor(n.user)}">${esc(n.user)}</div>`:""}
-        ${n.photo?`<button class="chat-photo-button" type="button" data-chat-photo-id="${attr(n.id)}" data-photo-shell><div class="chat-photo-loading">Loading photo…</div><img data-chat-media-id="${attr(n.id)}" alt="Farm chat photo" hidden></button>`:""}
+        ${n.photo?$T`<button class="chat-photo-button" type="button" data-chat-photo-id="${attr(n.id)}" data-photo-shell><div class="chat-photo-loading">Loading photo…</div><img data-chat-media-id="${attr(n.id)}" alt="Farm chat photo" hidden></button>`:""}
         ${n.text?renderChatTextWithCowLinks(n.text):""}
         <div class="message-foot"><time title="${attr(formatDateTime(n.timestamp))}">${chatTime(n.timestamp)}</time><button class="message-menu-btn" type="button" data-message-menu="${attr(n.id)}" aria-label="Message options">⌄</button></div>
       </article>
@@ -1802,7 +1817,7 @@ function renderChatMessages(notes){
 function renderChat(){
   const notes=[...state.notes].sort((a,b)=>new Date(a.timestamp)-new Date(b.timestamp));
   const media=notes.filter(n=>n.photo);
-  usePage(`<main class="screen chat-screen">
+  usePage($T`<main class="screen chat-screen">
     <header class="topbar chat-header">
       <div class="back-title">
         <button class="icon-button" id="backHome">←</button>
@@ -1810,7 +1825,7 @@ function renderChat(){
           <img class="chat-group-avatar" src="icon-192.png" alt="" width="40" height="40">
           <div class="chat-title-copy">
             <h1 class="page-title">Farm Chat</h1>
-            <p class="chat-subtitle">${esc(state.farmName||"Farm")}${chatPeopleCount(notes)?` · ${chatPeopleCount(notes)} ${chatPeopleCount(notes)===1?"person":"people"}`:""}</p>
+            <p class="chat-subtitle">${esc(state.farmName||$t("Farm"))}${chatPeopleCount(notes)?` · ${chatPeopleCount(notes)} ${chatPeopleCount(notes)===1?$t("person"):$t("people")}`:""}</p>
           </div>
         </div>
       </div>
@@ -1818,10 +1833,10 @@ function renderChat(){
     </header>
 
     <section class="chat-list" id="chatList">
-      ${notes.length?renderChatMessages(notes):`<div class="chat-empty"><div class="chat-empty-icon">💬</div><strong>No messages yet</strong><span>Say hello to the farm.</span></div>`}
+      ${notes.length?renderChatMessages(notes):$T`<div class="chat-empty"><div class="chat-empty-icon">💬</div><strong>No messages yet</strong><span>Say hello to the farm.</span></div>`}
     </section>
 
-    ${termsAccepted===false?`<section class="chat-composer chat-terms"><p>Farm Chat is shared with everyone on your farm. Be respectful: abusive messages can be reported and removed. By continuing you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of Use</a>.</p><button class="primary" id="acceptChatTerms" type="button">Agree and continue</button></section>`:""}
+    ${termsAccepted===false?$T`<section class="chat-composer chat-terms"><p>Farm Chat is shared with everyone on your farm. Be respectful: abusive messages can be reported and removed. By continuing you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of Use</a>.</p><button class="primary" id="acceptChatTerms" type="button">Agree and continue</button></section>`:""}
     <section class="chat-composer" ${termsAccepted===false?"hidden":""}>
       <form id="chatForm" class="chat-compose-box">
         <div class="chat-photo-preview" id="chatPhotoPreview" hidden></div>
@@ -1840,9 +1855,9 @@ function renderChat(){
     termsBtn.disabled=true;
     try{
       const response=await apiFetch("/api/terms",{method:"POST"});
-      if(!response.ok)throw new Error("Please try again.");
+      if(!response.ok)throw new Error($t("Please try again."));
       termsAccepted=true;renderChat();
-    }catch(err){alert(`Could not save. ${err.message}`);termsBtn.disabled=false}
+    }catch(err){alert($T`Could not save. ${$t(err.message)}`);termsBtn.disabled=false}
   };
   setupChatComposer();
   hydrateChatPhotos(document);
@@ -1873,27 +1888,27 @@ function showMessageMenu(messageId){
   const message=state.notes.find(n=>String(n.id)===String(messageId));
   if(!message)return;
   const mine=isMyMessage(message);
-  openModal(`<div class="modal-card"><div class="section-heading"><div><p class="eyebrow">Farm Chat</p><h2>Message options</h2></div><button class="icon-button" id="closeMessageMenu">×</button></div><div class="menu-list">${mine?"":`<button class="soft" id="reportChatMessage" type="button">Report</button><button class="soft" id="blockChatPerson" type="button">Block ${esc(message.user||"this person")}</button>`}${mine||adminAccess===true?'<button class="danger message-delete-action" id="deleteChatMessage" type="button">Delete message</button>':""}</div></div>`,()=>{
+  openModal($T`<div class="modal-card"><div class="section-heading"><div><p class="eyebrow">Farm Chat</p><h2>Message options</h2></div><button class="icon-button" id="closeMessageMenu">×</button></div><div class="menu-list">${mine?"":$T`<button class="soft" id="reportChatMessage" type="button">Report</button><button class="soft" id="blockChatPerson" type="button">Block ${esc(message.user||$t("this person"))}</button>`}${mine||adminAccess===true?$t('<button class="danger message-delete-action" id="deleteChatMessage" type="button">Delete message</button>'):""}</div></div>`,()=>{
     document.getElementById("closeMessageMenu").onclick=closeModal;
     const reportBtn=document.getElementById("reportChatMessage");if(reportBtn)reportBtn.onclick=()=>showReportMessage(message);
     const blockBtn=document.getElementById("blockChatPerson");if(blockBtn)blockBtn.onclick=()=>blockPerson(message);
     const deleteBtn=document.getElementById("deleteChatMessage");if(deleteBtn)deleteBtn.onclick=async()=>{
-      if(!confirm("Delete this message for everyone?"))return;
-      const btn=document.getElementById("deleteChatMessage");btn.disabled=true;btn.textContent="Deleting…";
+      if(!confirm($t("Delete this message for everyone?")))return;
+      const btn=document.getElementById("deleteChatMessage");btn.disabled=true;btn.textContent=$t("Deleting…");
       try{
         const response=await apiFetch(`/api/messages/${encodeURIComponent(messageId)}`,{method:"DELETE"});
         const data=await response.json();
-        if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not delete message");
+        if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not delete message"));
         releaseChatPhotoUrl(messageId);
         state.notes=state.notes.filter(n=>String(n.id)!==String(messageId));saveState();closeModal();renderChat();
-      }catch(err){alert(`Could not delete message. ${err.message}`);btn.disabled=false;btn.textContent="Delete message"}
+      }catch(err){alert($T`Could not delete message. ${$t(err.message)}`);btn.disabled=false;btn.textContent=$t("Delete message")}
     };
   });
 }
 
 function showChatMedia(notes=state.notes){
   const media=[...notes].filter(n=>n.photo).sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp));
-  openModal(`<div class="modal-card media-modal"><div class="section-heading"><div><p class="eyebrow">Farm Chat</p><h2>Media</h2></div><button class="icon-button" id="closeMedia">×</button></div>${media.length?`<div class="media-grid">${media.map(n=>`<button type="button" class="media-thumb" data-media-message-id="${attr(n.id)}"><div class="media-thumb-photo" data-photo-shell><div class="chat-photo-loading">Loading…</div><img data-chat-media-id="${attr(n.id)}" alt="Photo sent by ${attr(n.user)}" hidden></div><span>${esc(n.user)} · ${shortDate(n.timestamp)}</span></button>`).join("")}</div>`:`<div class="empty media-empty"><strong>No shared photos yet.</strong><br>Photos sent in Farm Chat will appear here.</div>`}</div>`,()=>{
+  openModal($T`<div class="modal-card media-modal"><div class="section-heading"><div><p class="eyebrow">Farm Chat</p><h2>Media</h2></div><button class="icon-button" id="closeMedia">×</button></div>${media.length?`<div class="media-grid">${media.map(n=>$T`<button type="button" class="media-thumb" data-media-message-id="${attr(n.id)}"><div class="media-thumb-photo" data-photo-shell><div class="chat-photo-loading">Loading…</div><img data-chat-media-id="${attr(n.id)}" alt="Photo sent by ${attr(n.user)}" hidden></div><span>${esc(n.user)} · ${shortDate(n.timestamp)}</span></button>`).join("")}</div>`:$T`<div class="empty media-empty"><strong>No shared photos yet.</strong><br>Photos sent in Farm Chat will appear here.</div>`}</div>`,()=>{
     document.getElementById("closeMedia").onclick=closeModal;
     hydrateChatPhotos(modalRoot);
     modalRoot.querySelectorAll("[data-media-message-id]").forEach(btn=>btn.onclick=()=>{const n=state.notes.find(x=>String(x.id)===String(btn.dataset.mediaMessageId));if(n)openPhotoViewer(n)});
@@ -1904,13 +1919,13 @@ function openPhotoViewer(message){
   if(!message?.id)return;
   const viewer=document.createElement("div");
   viewer.className="photo-viewer";
-  viewer.innerHTML=`
+  viewer.innerHTML=$T`
     <button type="button" class="photo-viewer-close" aria-label="Close">×</button>
     <div class="photo-viewer-stage">
       <div class="photo-viewer-loading">Loading photo…</div>
-      <img class="photo-viewer-image" alt="Photo posted by ${attr(message.user||"User")}" hidden>
+      <img class="photo-viewer-image" alt="Photo posted by ${attr(message.user||$t("User"))}" hidden>
     </div>
-    <div class="photo-viewer-info"><strong>${esc(message.user||"User")}</strong><span>${formatDateTime(message.timestamp)}</span></div>
+    <div class="photo-viewer-info"><strong>${esc(message.user||$t("User"))}</strong><span>${formatDateTime(message.timestamp)}</span></div>
   `;
   document.body.appendChild(viewer);
 
@@ -1922,7 +1937,7 @@ function openPhotoViewer(message){
   getChatPhotoUrl(message.id).then(url=>{
     if(!viewer.isConnected)return;
     img.src=url;img.hidden=false;loading.hidden=true;
-  }).catch(err=>{if(viewer.isConnected)loading.textContent=err.message||"Could not load photo"});
+  }).catch(err=>{if(viewer.isConnected)loading.textContent=$t(err.message)||$t("Could not load photo")});
 
   viewer.querySelector(".photo-viewer-close").onclick=close;
   viewer.addEventListener("click",e=>{
@@ -1934,7 +1949,7 @@ function openPhotoViewer(message){
   let lastTap=0;
 
   const apply=()=>{
-    img.style.transform=`translate(${x}px,${y}px) scale(${scale})`;
+    img.style.transform=$T`translate(${x}px,${y}px) scale(${scale})`;
   };
 
   const clampScale=v=>Math.max(1,Math.min(4,v));
@@ -2015,13 +2030,13 @@ function setupChatComposer(){
       pendingPhoto=prepared;
       if(previewUrl)URL.revokeObjectURL(previewUrl);
       previewUrl=URL.createObjectURL(prepared);
-      preview.innerHTML=`<div class="chat-photo-preview-card"><img src="${attr(previewUrl)}" alt="Photo ready to send"><div><strong>Photo ready</strong><span>${Math.max(1,Math.round(prepared.size/1024))} KB</span></div><button type="button" class="icon-button chat-photo-remove" aria-label="Remove photo">×</button></div>`;
+      preview.innerHTML=$T`<div class="chat-photo-preview-card"><img src="${attr(previewUrl)}" alt="Photo ready to send"><div><strong>Photo ready</strong><span>${Math.max(1,Math.round(prepared.size/1024))} KB</span></div><button type="button" class="icon-button chat-photo-remove" aria-label="Remove photo">×</button></div>`;
       preview.hidden=false;
       preview.querySelector(".chat-photo-remove").onclick=()=>{clearPreview();grow()};
       grow();
     }catch(err){
       clearPreview();
-      alert(err.message||"Could not prepare that photo.");
+      alert($t(err.message)||$t("Could not prepare that photo."));
     }finally{
       photoLabel.classList.remove("is-preparing");btn.disabled=false;
     }
@@ -2042,12 +2057,12 @@ function setupChatComposer(){
         response=await apiFetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message_text:text})});
       }
       const data=await response.json();
-      if(!response.ok||!data.ok||!data.message)throw new Error(data.error||data.message||"Could not send message");
+      if(!response.ok||!data.ok||!data.message)throw new Error(data.error||data.message||$t("Could not send message"));
       const m=data.message;
-      state.notes.push({id:m.id,authUserId:m.auth_user_id||"",user:m.display_name||state.currentUser||"User",timestamp:m.created_at,text:m.message_text||"",photo:m.photo_url||null,shared:true});
+      state.notes.push({id:m.id,authUserId:m.auth_user_id||"",user:m.display_name||state.currentUser||$t("User"),timestamp:m.created_at,text:m.message_text||"",photo:m.photo_url||null,shared:true});
       if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null}
       pendingPhoto=null;saveState();renderChat();
-    }catch(err){alert(`Could not send message. ${err.message}`);btn.disabled=false;btn.classList.remove("is-sending");photoInput.disabled=false}
+    }catch(err){alert($T`Could not send message. ${$t(err.message)}`);btn.disabled=false;btn.classList.remove("is-sending");photoInput.disabled=false}
   };
 }
 
@@ -2055,7 +2070,7 @@ function openModal(html,onReady){modalRoot.innerHTML=`<div class="modal-backdrop
 function closeModal(){modalRoot.innerHTML=""}
 function showOwnersModal(){
   const owners=[...state.owners].filter(o=>o?.name).sort((a,b)=>a.name.localeCompare(b.name));
-  openModal(`<div class="modal-card owners-manage-modal">
+  openModal($T`<div class="modal-card owners-manage-modal">
     <div class="section-heading">
       <div><p class="eyebrow">Filter cattle</p><h2>Owners</h2></div>
       <button class="icon-button" id="closeModal">×</button>
@@ -2067,7 +2082,7 @@ function showOwnersModal(){
     </form>
 
     <div class="owner-list owner-manage-list">
-      ${owners.map(o=>`
+      ${owners.map(o=>$T`
         <div class="owner-manage-row">
           <button class="owner-choice" data-owner="${attr(o.name)}">${esc(o.name)}</button>
           <button type="button" class="owner-more-btn" data-owner-more="${attr(o.id)}" aria-label="Options for ${attr(o.name)}">⋮</button>
@@ -2099,14 +2114,14 @@ function showOwnersModal(){
       if(!name)return;
       const btn=e.currentTarget.querySelector('button[type="submit"]');
       btn.disabled=true;
-      btn.textContent="Adding…";
+      btn.textContent=$t("Adding…");
       try{
         await ensureOwnerByName(name);
         showOwnersModal();
       }catch(err){
-        alert(`Could not add owner. ${err.message}`);
+        alert($T`Could not add owner. ${$t(err.message)}`);
         btn.disabled=false;
-        btn.textContent="+ Add";
+        btn.textContent=$t("+ Add");
       }
     };
 
@@ -2118,7 +2133,7 @@ function showOwnersModal(){
 }
 
 function showOwnerOptions(owner){
-  openModal(`<div class="modal-card">
+  openModal($T`<div class="modal-card">
     <div class="section-heading">
       <div><p class="eyebrow">Owner</p><h2>${esc(owner.name)}</h2></div>
       <button class="icon-button" id="closeOwnerOptions">×</button>
@@ -2137,7 +2152,7 @@ function showOwnerOptions(owner){
 }
 
 function showEditOwnerModal(owner){
-  openModal(`<form class="modal-card" id="editOwnerForm">
+  openModal($T`<form class="modal-card" id="editOwnerForm">
     <p class="eyebrow">Owner</p>
     <h2>Edit owner</h2>
     <div class="stack" style="margin-top:14px">
@@ -2155,7 +2170,7 @@ function showEditOwnerModal(owner){
       if(!name)return;
       const btn=document.getElementById("saveEditOwner");
       btn.disabled=true;
-      btn.textContent="Saving…";
+      btn.textContent=$t("Saving…");
       try{
         const response=await apiFetch(`/api/owners/${encodeURIComponent(owner.id)}`,{
           method:"PUT",
@@ -2163,7 +2178,7 @@ function showEditOwnerModal(owner){
           body:JSON.stringify({name})
         });
         const data=await response.json().catch(()=>({}));
-        if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not edit owner");
+        if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not edit owner"));
         const oldName=owner.name;
         owner.name=String(data.owner?.name||name);
         state.cows.forEach(c=>{
@@ -2174,22 +2189,22 @@ function showEditOwnerModal(owner){
         showOwnersModal();
         render();
       }catch(err){
-        alert(`Could not edit owner. ${err.message}`);
+        alert($T`Could not edit owner. ${$t(err.message)}`);
         btn.disabled=false;
-        btn.textContent="Save";
+        btn.textContent=$t("Save");
       }
     };
   });
 }
 
 async function deleteOwnerFromMenu(owner){
-  if(!confirm(`Delete owner ${owner.name}? Cows assigned to this owner will be changed to no owner.`))return;
+  if(!confirm($T`Delete owner ${owner.name}? Cows assigned to this owner will be changed to no owner.`))return;
   const btn=document.getElementById("deleteOwnerBtn");
-  if(btn){btn.disabled=true;btn.textContent="Deleting…"}
+  if(btn){btn.disabled=true;btn.textContent=$t("Deleting…")}
   try{
     const response=await apiFetch(`/api/owners/${encodeURIComponent(owner.id)}`,{method:"DELETE"});
     const data=await response.json().catch(()=>({}));
-    if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not delete owner");
+    if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not delete owner"));
     state.owners=state.owners.filter(o=>String(o.id)!==String(owner.id));
     state.cows.forEach(c=>{
       if(String(c.ownerId||"")===String(owner.id)){
@@ -2202,13 +2217,13 @@ async function deleteOwnerFromMenu(owner){
     showOwnersModal();
     render();
   }catch(err){
-    alert(`Could not delete owner. ${err.message}`);
-    if(btn){btn.disabled=false;btn.textContent="Delete owner"}
+    alert($T`Could not delete owner. ${$t(err.message)}`);
+    if(btn){btn.disabled=false;btn.textContent=$t("Delete owner")}
   }
 }
 
 function showAddMenu(){
-  openModal(`<section class="modal-card add-menu-modal">
+  openModal($T`<section class="modal-card add-menu-modal">
     <p class="eyebrow">Add to herd</p>
     <h2>What would you like to add?</h2>
 
@@ -2269,7 +2284,7 @@ function showBatchCalvesModal(){
 
     wrap.innerHTML=valid.length?valid.map(({brand,cow})=>{
       if(!cow){
-        return `<div class="batch-cow-row invalid">
+        return $T`<div class="batch-cow-row invalid">
           <div class="batch-cow-main">
             <strong>${esc(brand)}</strong>
             <span>Not found</span>
@@ -2280,14 +2295,14 @@ function showBatchCalvesModal(){
       const d=batch.details[cow.id]||{gender:"",color:"",dead:false,notes:"",open:false};
       batch.details[cow.id]=d;
 
-      return `<div class="batch-cow-row" data-batch-cow="${cow.id}">
+      return $T`<div class="batch-cow-row" data-batch-cow="${cow.id}">
         <div class="batch-cow-main">
           <div>
             <strong>Cow ${esc(cow.brand)}</strong>
-            <span>${esc(cow.owner||"No owner")}</span>
+            <span>${esc(cow.owner||$t("No owner"))}</span>
           </div>
           <button type="button" class="link-btn batch-info-toggle" data-toggle="${cow.id}">
-            ${d.open?"Hide information":"Add information"}
+            ${d.open?$t("Hide information"):$t("Add information")}
           </button>
         </div>
 
@@ -2317,7 +2332,7 @@ function showBatchCalvesModal(){
           </label>
         </div>
       </div>`;
-    }).join(""):`<div class="empty">Enter cow ${idNumber(true)} above.</div>`;
+    }).join(""):$T`<div class="empty">Enter cow ${idNumber(true)} above.</div>`;
 
     wrap.querySelectorAll("[data-toggle]").forEach(btn=>{
       btn.onclick=()=>{
@@ -2338,7 +2353,7 @@ function showBatchCalvesModal(){
     });
   };
 
-  openModal(`<form class="modal-card batch-calves-modal" id="batchCalvesForm">
+  openModal($T`<form class="modal-card batch-calves-modal" id="batchCalvesForm">
     <p class="eyebrow">Batch entry</p>
     <h2>Add calves</h2>
     <p class="muted">Use one birth date for all of these calves, then optionally add details for each cow.</p>
@@ -2357,7 +2372,7 @@ function showBatchCalvesModal(){
     </div>
 
     <label>
-      <span>Cow ${idNumber(true)}</span>
+      <span>${isTagFarm()?$t("Cow tag numbers"):$t("Cow brand numbers")}</span>
       <textarea id="batchBrands" rows="4" placeholder="Example: ${idExamples()}"></textarea>
       <small class="field-help">Separate numbers with spaces, commas, or new lines.</small>
     </label>
@@ -2396,18 +2411,18 @@ function showBatchCalvesModal(){
       const unknown=batch.brands.filter(b=>!getCowByBrand(b));
 
       if(!batch.brands.length){
-        alert(`Enter at least one cow ${idNumber()}.`);
+        alert($T`Enter at least one cow ${idNumber()}.`);
         return;
       }
       if(unknown.length){
-        alert("These cow numbers were not found: "+unknown.join(", "));
+        alert($T`These cow numbers were not found: ${unknown.join(", ")}`);
         return;
       }
       if(!cows.length)return;
 
       const saveBtn=document.getElementById("saveBatchCalves");
       saveBtn.disabled=true;
-      saveBtn.textContent=`Saving 0/${cows.length}…`;
+      saveBtn.textContent=$T`Saving 0/${cows.length}…`;
 
       let saved=0;
       try{
@@ -2428,10 +2443,10 @@ function showBatchCalvesModal(){
           });
           const data=await response.json().catch(()=>({}));
           if(!response.ok||!data.ok){
-            throw new Error(`Cow ${cow.brand}: ${data.error||data.message||`HTTP ${response.status}`}`);
+            throw new Error($T`Cow ${cow.brand}: ${$t(data.error||data.message)||$T`HTTP ${response.status}`}`);
           }
           saved++;
-          saveBtn.textContent=`Saving ${saved}/${cows.length}…`;
+          saveBtn.textContent=$T`Saving ${saved}/${cows.length}…`;
         }
 
         await syncCowsFromNeon({rerender:false});
@@ -2441,8 +2456,8 @@ function showBatchCalvesModal(){
         console.error("Could not save batch calves",err);
         await syncCowsFromNeon({rerender:false});
         alert(saved
-          ? `${saved} of ${cows.length} calves were saved before an error occurred.  ${err.message}`
-          : `Could not save calves. ${err.message}`);
+          ? $T`${saved} of ${cows.length} calves were saved before an error occurred.  ${$t(err.message)}`
+          : $T`Could not save calves. ${$t(err.message)}`);
         closeModal();
         render();
       }
@@ -2453,7 +2468,7 @@ function showBatchCalvesModal(){
 }
 function showAddCowModal(){
   const owners=[...state.owners].filter(o=>o?.name).sort((a,b)=>a.name.localeCompare(b.name));
-  openModal(`<form class="modal-card" id="addCowForm">
+  openModal($T`<form class="modal-card" id="addCowForm">
     <p class="eyebrow">New cow</p>
     <h2>Add ${idNumber()}</h2>
     <div class="stack">
@@ -2475,21 +2490,21 @@ function showAddCowModal(){
       const owner=ownerId?ownerById(ownerId):null;
       const btn=document.getElementById("saveCowBtn");
       if(!brand)return;
-      if(state.cows.some(c=>c.brand.toLowerCase()===brand.toLowerCase())){alert(`That ${idNumber()} already exists.`);return}
+      if(state.cows.some(c=>c.brand.toLowerCase()===brand.toLowerCase())){alert($T`That ${idNumber()} already exists.`);return}
       btn.disabled=true;
-      btn.textContent="Saving…";
+      btn.textContent=$t("Saving…");
       try{
         const response=await apiFetch("/api/cows",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({brand_number:brand,owner_id:ownerId,created_by:state.currentUser||null})});
         const data=await response.json();
-        if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not save cow");
+        if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not save cow"));
         state.cows.push({id:data.cow.id,brand:data.cow.brand_number,ownerId:data.cow.owner_id||null,owner:owner?.name||"",calves:[]});
         saveState();
         closeModal();
         render();
       }catch(err){
-        alert(`Could not save cow. ${err.message}`);
+        alert($T`Could not save cow. ${$t(err.message)}`);
         btn.disabled=false;
-        btn.textContent="Add cow";
+        btn.textContent=$t("Add cow");
       }
     };
   });
@@ -2505,9 +2520,9 @@ function showCalfModal(cow,calf){
     notes:""
   };
 
-  openModal(`<form class="modal-card" id="calfForm">
-    <p class="eyebrow">${editing?"Edit calf":"New calf"}</p>
-    <h2>${editing?"Calf record":"Add calf to "+esc(cow.brand)}</h2>
+  openModal($T`<form class="modal-card" id="calfForm">
+    <p class="eyebrow">${editing?$t("Edit calf"):$t("New calf")}</p>
+    <h2>${editing?$t("Calf record"):$T`Add calf to ${esc(cow.brand)}`}</h2>
 
     <div class="stack">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
@@ -2527,8 +2542,8 @@ function showCalfModal(cow,calf){
         <span>Gender</span>
         <select id="calfGender">
           <option value="">Optional</option>
-          <option ${current.gender==="Heifer"?"selected":""}>Heifer</option>
-          <option ${current.gender==="Bull"?"selected":""}>Bull</option>
+          <option value="Heifer" ${current.gender==="Heifer"?"selected":""}>Heifer</option>
+          <option value="Bull" ${current.gender==="Bull"?"selected":""}>Bull</option>
         </select>
       </label>
 
@@ -2539,7 +2554,7 @@ function showCalfModal(cow,calf){
 
       <label class="checkbox-row">
         <input id="calfDead" type="checkbox" ${current.dead?"checked":""}>
-        <span>${editing&&!current.dead?"Mark as died":"Dead calf"}</span>
+        <span>${editing&&!current.dead?$t("Mark as died"):$t("Dead calf")}</span>
       </label>
 
       <label>
@@ -2549,30 +2564,30 @@ function showCalfModal(cow,calf){
     </div>
 
     <div class="modal-actions">
-      ${editing?`<button type="button" class="danger" id="deleteCalf">Delete</button>`:""}
+      ${editing?$T`<button type="button" class="danger" id="deleteCalf">Delete</button>`:""}
       <button type="button" class="soft" id="cancelCalf">Cancel</button>
-      <button type="submit" class="primary">${editing?"Save":"Add calf"}</button>
+      <button type="submit" class="primary">${editing?$t("Save"):$t("Add calf")}</button>
     </div>
   </form>`,()=>{
     document.getElementById("cancelCalf").onclick=closeModal;
 
     if(editing) document.getElementById("deleteCalf").onclick=async()=>{
-      if(!confirm("Delete this calf record?")) return;
+      if(!confirm($t("Delete this calf record?"))) return;
       const btn=document.getElementById("deleteCalf");
       btn.disabled=true;
-      btn.textContent="Deleting…";
+      btn.textContent=$t("Deleting…");
       try{
         const response=await apiFetch(`/api/calves/${encodeURIComponent(calf.id)}`,{method:"DELETE"});
         const data=await response.json();
-        if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not delete calf");
+        if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not delete calf"));
         cow.calves=cow.calves.filter(c=>c.id!==calf.id);
         saveState();
         closeModal();
         render();
       }catch(err){
-        alert(`Could not delete calf. ${err.message}`);
+        alert($T`Could not delete calf. ${$t(err.message)}`);
         btn.disabled=false;
-        btn.textContent="Delete";
+        btn.textContent=$t("Delete");
       }
     };
 
@@ -2592,7 +2607,7 @@ function showCalfModal(cow,calf){
 
       if(editing){
         submitBtn.disabled=true;
-        submitBtn.textContent="Saving…";
+        submitBtn.textContent=$t("Saving…");
         try{
           const response=await apiFetch(`/api/calves/${encodeURIComponent(calf.id)}`,{
             method:"PUT",
@@ -2607,7 +2622,7 @@ function showCalfModal(cow,calf){
             })
           });
           const data=await response.json();
-          if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not update calf");
+          if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not update calf"));
           Object.assign(calf,{
             id:data.calf.id,
             month:Number(data.calf.birth_month),
@@ -2624,15 +2639,15 @@ function showCalfModal(cow,calf){
           closeModal();
           render();
         }catch(err){
-          alert(`Could not update calf. ${err.message}`);
+          alert($T`Could not update calf. ${$t(err.message)}`);
           submitBtn.disabled=false;
-          submitBtn.textContent="Save";
+          submitBtn.textContent=$t("Save");
         }
         return;
       }
 
       submitBtn.disabled=true;
-      submitBtn.textContent="Saving…";
+      submitBtn.textContent=$t("Saving…");
       try{
         const response=await apiFetch("/api/calves",{
           method:"POST",
@@ -2649,7 +2664,7 @@ function showCalfModal(cow,calf){
           })
         });
         const data=await response.json();
-        if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not save calf");
+        if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not save calf"));
         cow.calves.push({
           id:data.calf.id,
           month:Number(data.calf.birth_month),
@@ -2666,9 +2681,9 @@ function showCalfModal(cow,calf){
         closeModal();
         render();
       }catch(err){
-        alert(`Could not save calf. ${err.message}`);
+        alert($T`Could not save calf. ${$t(err.message)}`);
         submitBtn.disabled=false;
-        submitBtn.textContent="Add calf";
+        submitBtn.textContent=$t("Add calf");
       }
     };
   });
@@ -2677,21 +2692,21 @@ function showCalfModal(cow,calf){
 function showNotCalvedThisYearModal(){
   const year=currentYear();
   const cows=sortedCows(state.cows.filter(c=>!(c.calves||[]).some(x=>Number(x.year)===year)));
-  openModal(`<section class="modal-card never-calved-modal">
+  openModal($T`<section class="modal-card never-calved-modal">
     <p class="eyebrow">Herd Scorecard</p>
     <h2>Not calved in ${year}</h2>
-    <p class="muted">${cows.length} ${cows.length===1?"cow has":"cows have"} no calf recorded for ${year}.</p>
+    <p class="muted">${cows.length} ${cows.length===1?$t("cow has"):$t("cows have")} no calf recorded for ${year}.</p>
 
     <div class="never-calved-grid">
       ${cows.length?cows.map(c=>{
         const lastCalf=sortedCalves(c)[0]||null;
-        const lastCalving=lastCalf?`${monthName(Number(lastCalf.month))} ${lastCalf.year}`:"Hasn't calved";
+        const lastCalving=lastCalf?`${monthName(Number(lastCalf.month))} ${lastCalf.year}`:$t("Hasn't calved");
         return `
         <button class="never-calved-cow" data-not-calved-cow="${c.id}">
           <strong>${esc(c.brand)}</strong>
           <span>${esc(lastCalving)}</span>
         </button>`;
-      }).join(""):`<div class="empty" style="grid-column:1/-1">Every cow has a calf recorded for ${year}.</div>`}
+      }).join(""):$T`<div class="empty" style="grid-column:1/-1">Every cow has a calf recorded for ${year}.</div>`}
     </div>
 
     <div class="modal-actions">
@@ -2718,13 +2733,13 @@ function urlBase64ToUint8Array(base64String){
   return Uint8Array.from([...raw].map(ch=>ch.charCodeAt(0)));
 }
 async function getPushRegistration(){
-  if(!pushNotificationsSupported())throw new Error("Push notifications are not supported on this device/browser.");
+  if(!pushNotificationsSupported())throw new Error($t("Push notifications are not supported on this device/browser."));
   let registration=await navigator.serviceWorker.getRegistration();
   if(!registration){
     registration=await navigator.serviceWorker.register("./service-worker.js?v=70",{updateViaCache:"none"});
   }
   if(!registration.active){
-    const timeout=new Promise((_,reject)=>setTimeout(()=>reject(new Error("The app service worker is still starting. Close and reopen Cattle Records, then try again.")),8000));
+    const timeout=new Promise((_,reject)=>setTimeout(()=>reject(new Error($t("The app service worker is still starting. Close and reopen Cattle Records, then try again."))),8000));
     registration=await Promise.race([navigator.serviceWorker.ready,timeout]);
   }
   return registration;
@@ -2734,14 +2749,14 @@ async function enablePushNotifications(){
   // no longer consider it a user gesture after awaiting other async work first.
   let permission=Notification.permission;
   if(permission!=="granted")permission=await Notification.requestPermission();
-  if(permission!=="granted")throw new Error(permission==="denied"?"Notifications are blocked for Cattle Records. Enable them in your phone/browser settings first.":"Notification permission was not granted.");
+  if(permission!=="granted")throw new Error(permission==="denied"?$t("Notifications are blocked for Cattle Records. Enable them in your phone/browser settings first."):$t("Notification permission was not granted."));
   const registration=await getPushRegistration();
 
   let subscription=await registration.pushManager.getSubscription();
   if(!subscription){
     const keyResponse=await apiFetch("/api/push/public-key",{headers:{Accept:"application/json"},cache:"no-store"});
     const keyData=await keyResponse.json().catch(()=>({}));
-    if(!keyResponse.ok||!keyData.ok||!keyData.public_key)throw new Error(keyData.error||keyData.message||"Could not load notification key");
+    if(!keyResponse.ok||!keyData.ok||!keyData.public_key)throw new Error(keyData.error||keyData.message||$t("Could not load notification key"));
     subscription=await registration.pushManager.subscribe({
       userVisibleOnly:true,
       applicationServerKey:urlBase64ToUint8Array(keyData.public_key)
@@ -2756,7 +2771,7 @@ async function enablePushNotifications(){
   const data=await response.json().catch(()=>({}));
   if(!response.ok||!data.ok){
     try{await subscription.unsubscribe()}catch{}
-    throw new Error(data.error||data.message||"Could not register notifications");
+    throw new Error(data.error||data.message||$t("Could not register notifications"));
   }
   return true;
 }
@@ -2776,39 +2791,39 @@ async function disablePushNotifications(){
 }
 async function showNotificationSettingsModal(){
   if(!pushNotificationsSupported()){
-    openModal(`<div class="modal-card"><p class="eyebrow">Farm Chat</p><h2>Notifications</h2><p class="muted">Push notifications are not supported by this browser. On Android, use the installed Cattle Records app or Chrome.</p><div class="modal-actions"><button class="soft" id="closeNotifications" type="button">Close</button></div></div>`,()=>{document.getElementById("closeNotifications").onclick=closeModal});
+    openModal($T`<div class="modal-card"><p class="eyebrow">Farm Chat</p><h2>Notifications</h2><p class="muted">Push notifications are not supported by this browser. On Android, use the installed Cattle Records app or Chrome.</p><div class="modal-actions"><button class="soft" id="closeNotifications" type="button">Close</button></div></div>`,()=>{document.getElementById("closeNotifications").onclick=closeModal});
     return;
   }
   // Show something immediately so the menu never appears to do nothing while
   // Android/Chrome checks the service-worker registration.
-  openModal(`<div class="modal-card"><p class="eyebrow">Farm Chat</p><h2>Notifications</h2><p class="muted">Checking this device…</p></div>`);
+  openModal($T`<div class="modal-card"><p class="eyebrow">Farm Chat</p><h2>Notifications</h2><p class="muted">Checking this device…</p></div>`);
   try{
     const registration=await getPushRegistration();
     const subscription=await registration.pushManager.getSubscription();
     const permission=Notification.permission;
     const enabled=permission==="granted"&&!!subscription;
-    const status=enabled?"Enabled":permission==="denied"?"Blocked on this device":"Off";
-    const detail=enabled?"This device will receive Farm Chat notifications when another farm user sends a message or photo.":permission==="denied"?"Notifications are blocked in your phone/browser settings. Allow notifications for Cattle Records there, then come back here.":"Enable notifications to be alerted when another farm user sends something in Farm Chat.";
-    openModal(`<div class="modal-card"><div class="section-heading"><div><p class="eyebrow">Farm Chat</p><h2>Notifications</h2></div><button class="icon-button" id="closeNotifications" type="button">×</button></div><div class="invite-role"><span>This device</span><strong>${esc(status)}</strong></div><p class="muted admin-modal-copy">${esc(detail)}</p><div class="modal-actions"><button class="soft" id="cancelNotifications" type="button">Close</button>${enabled?'<button class="danger" id="toggleNotifications" type="button">Turn off</button>':permission!=="denied"?'<button class="primary" id="toggleNotifications" type="button">Enable notifications</button>':''}</div></div>`,()=>{
+    const status=enabled?$t("Enabled"):permission==="denied"?$t("Blocked on this device"):$t("Off");
+    const detail=enabled?$t("This device will receive Farm Chat notifications when another farm user sends a message or photo."):permission==="denied"?$t("Notifications are blocked in your phone/browser settings. Allow notifications for Cattle Records there, then come back here."):$t("Enable notifications to be alerted when another farm user sends something in Farm Chat.");
+    openModal($T`<div class="modal-card"><div class="section-heading"><div><p class="eyebrow">Farm Chat</p><h2>Notifications</h2></div><button class="icon-button" id="closeNotifications" type="button">×</button></div><div class="invite-role"><span>This device</span><strong>${esc(status)}</strong></div><p class="muted admin-modal-copy">${esc(detail)}</p><div class="modal-actions"><button class="soft" id="cancelNotifications" type="button">Close</button>${enabled?$t('<button class="danger" id="toggleNotifications" type="button">Turn off</button>'):permission!=="denied"?$t('<button class="primary" id="toggleNotifications" type="button">Enable notifications</button>'):''}</div></div>`,()=>{
       document.getElementById("closeNotifications").onclick=closeModal;
       document.getElementById("cancelNotifications").onclick=closeModal;
       const toggle=document.getElementById("toggleNotifications");
       if(toggle)toggle.onclick=async()=>{
         toggle.disabled=true;
-        toggle.textContent=enabled?"Turning off…":"Enabling…";
+        toggle.textContent=enabled?$t("Turning off…"):$t("Enabling…");
         try{
           if(enabled)await disablePushNotifications();else await enablePushNotifications();
           closeModal();
           await showNotificationSettingsModal();
         }catch(err){
-          alert(`Could not change notification settings. ${err.message}`);
+          alert($T`Could not change notification settings. ${$t(err.message)}`);
           toggle.disabled=false;
-          toggle.textContent=enabled?"Turn off":"Enable notifications";
+          toggle.textContent=enabled?$t("Turn off"):$t("Enable notifications");
         }
       };
     });
   }catch(err){
-    openModal(`<div class="modal-card"><p class="eyebrow">Farm Chat</p><h2>Notifications</h2><p class="muted">Could not check notification settings.</p><p class="muted admin-modal-copy">${esc(err.message||"Unknown error")}</p><div class="modal-actions"><button class="soft" id="closeNotifications" type="button">Close</button></div></div>`,()=>{document.getElementById("closeNotifications").onclick=closeModal});
+    openModal($T`<div class="modal-card"><p class="eyebrow">Farm Chat</p><h2>Notifications</h2><p class="muted">Could not check notification settings.</p><p class="muted admin-modal-copy">${esc($t(err.message)||$t("Unknown error"))}</p><div class="modal-actions"><button class="soft" id="closeNotifications" type="button">Close</button></div></div>`,()=>{document.getElementById("closeNotifications").onclick=closeModal});
   }
 }
 function openFarmChatFromNotification(){
@@ -2827,7 +2842,7 @@ if("serviceWorker" in navigator){
   });
 }
 async function installPwa(){
-  if(isStandalone()){alert("Cattle Records is already installed on this device.");return;}
+  if(isStandalone()){alert($t("Cattle Records is already installed on this device."));return;}
   if(deferredInstallPrompt){
     const prompt=deferredInstallPrompt;
     deferredInstallPrompt=null;
@@ -2838,11 +2853,11 @@ async function installPwa(){
   const android=/Android/i.test(navigator.userAgent);
   const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent);
   if(android){
-    alert('To install Cattle Records, open your browser menu (⋮) and choose "Add to Home screen" or "Install app".');
+    alert($t('To install Cattle Records, open your browser menu (⋮) and choose "Add to Home screen" or "Install app".'));
   }else if(ios){
-    alert('To install Cattle Records, tap Share and then "Add to Home Screen".');
+    alert($t('To install Cattle Records, tap Share and then "Add to Home Screen".'));
   }else{
-    alert("Use your browser's \"Install app\" or \"Add to Home screen\" option.");
+    alert($t("Use your browser's \"Install app\" or \"Add to Home screen\" option."));
   }
 }
 function registerServiceWorker(){
@@ -2855,30 +2870,30 @@ registerServiceWorker();
 
 function inviteStatus(invite){
   const expires=new Date(invite.expires_at);
-  return Number.isFinite(expires.getTime())&&expires.getTime()<=Date.now()?"Expired":`Expires ${shortDate(invite.expires_at)}`;
+  return Number.isFinite(expires.getTime())&&expires.getTime()<=Date.now()?$t("Expired"):$T`Expires ${shortDate(invite.expires_at)}`;
 }
 function renderAdminUsers(){
   const membersHtml=farmMembers.map(member=>{
     const isMe=String(member.auth_user_id||"")===String(farmMembersCurrentUserId||"");
     const role=String(member.role||"member").toLowerCase()==="admin"?"admin":"member";
-    return `<article class="farm-user-card">
+    return $T`<article class="farm-user-card">
       <div class="farm-user-avatar" aria-hidden="true">${esc((member.display_name||"U").trim().charAt(0).toUpperCase()||"U")}</div>
-      <div class="farm-user-copy"><div class="farm-user-name">${esc(member.display_name||"User")}${isMe?' <span class="you-badge">You</span>':''}</div><div class="farm-user-meta"><span class="role-badge role-${role}">${role==="admin"?"Admin":"Member"}</span><span>Joined ${member.created_at?esc(shortDate(member.created_at)):"—"}</span></div></div>
+      <div class="farm-user-copy"><div class="farm-user-name">${esc(member.display_name||$t("User"))}${isMe?$t(' <span class="you-badge">You</span>'):''}</div><div class="farm-user-meta"><span class="role-badge role-${role}">${role==="admin"?$t("Admin"):$t("Member")}</span><span>Joined ${member.created_at?esc(shortDate(member.created_at)):"—"}</span></div></div>
       <button class="icon-button user-actions-btn" type="button" data-user-actions="${attr(member.id)}" aria-label="User options" ${isMe?"disabled":""}>•••</button>
     </article>`;
   }).join("");
   const invitesHtml=farmInvites.map(invite=>{
     const expired=inviteStatus(invite)==="Expired";
-    return `<article class="pending-invite-card ${expired?"invite-expired":""}"><div><strong>${String(invite.role||"member").toLowerCase()==="admin"?"Admin":"Member"} invitation</strong><div class="pending-invite-meta">${esc(inviteStatus(invite))}</div></div><div class="pending-invite-actions">${expired?'':'<button class="soft small" type="button" data-share-invite="'+attr(invite.id)+'">Share</button>'}<button class="link-btn invite-revoke" type="button" data-revoke-invite="${attr(invite.id)}">Revoke</button></div></article>`;
+    return $T`<article class="pending-invite-card ${expired?"invite-expired":""}"><div><strong>${String(invite.role||"member").toLowerCase()==="admin"?$t("Admin"):$t("Member")} invitation</strong><div class="pending-invite-meta">${esc(inviteStatus(invite))}</div></div><div class="pending-invite-actions">${expired?'':$T`<button class="soft small" type="button" data-share-invite="${attr(invite.id)}">Share</button>`}<button class="link-btn invite-revoke" type="button" data-revoke-invite="${attr(invite.id)}">Revoke</button></div></article>`;
   }).join("");
-  usePage(`<main class="screen admin-users-screen">
-    <header class="topbar"><div class="back-title"><button class="icon-button" id="backAdminUsers">←</button><div><p class="eyebrow">${esc(state.farmName||"Farm")}</p><h1 class="page-title">Farm users</h1></div></div><button class="soft small" id="refreshFarmUsers" type="button">Refresh</button></header>
+  usePage($T`<main class="screen admin-users-screen">
+    <header class="topbar"><div class="back-title"><button class="icon-button" id="backAdminUsers">←</button><div><p class="eyebrow">${esc(state.farmName||$t("Farm"))}</p><h1 class="page-title">Farm users</h1></div></div><button class="soft small" id="refreshFarmUsers" type="button">Refresh</button></header>
     <section class="admin-hero"><div><h2>People with farm access</h2><p>Invite users and manage who is an admin.</p></div><button class="primary small" id="createInviteBtn" type="button">+ Invite user</button></section>
-    ${!adminLoaded?`<div class="activity-status"><span class="activity-spinner" aria-hidden="true"></span><span>Loading farm users…</span></div>`:adminError?`<div class="empty activity-error"><strong>Could not load farm users.</strong><br>${esc(adminError)}</div>`:`${reportsHtml()}<section class="admin-section"><div class="admin-section-title"><h2>Users</h2><span>${farmMembers.length}</span></div><div class="farm-users-list">${membersHtml||'<div class="empty">No farm users found.</div>'}</div></section><section class="admin-section"><div class="admin-section-title"><h2>Pending invitations</h2><span>${farmInvites.length}</span></div><div class="pending-invites-list">${invitesHtml||'<div class="empty">No pending invitations.</div>'}</div></section>`}
+    ${!adminLoaded?$T`<div class="activity-status"><span class="activity-spinner" aria-hidden="true"></span><span>Loading farm users…</span></div>`:adminError?$T`<div class="empty activity-error"><strong>Could not load farm users.</strong><br>${esc($t(adminError))}</div>`:$T`${reportsHtml()}<section class="admin-section"><div class="admin-section-title"><h2>Users</h2><span>${farmMembers.length}</span></div><div class="farm-users-list">${membersHtml||$t('<div class="empty">No farm users found.</div>')}</div></section><section class="admin-section"><div class="admin-section-title"><h2>Pending invitations</h2><span>${farmInvites.length}</span></div><div class="pending-invites-list">${invitesHtml||$t('<div class="empty">No pending invitations.</div>')}</div></section>`}
   </main>`);
   wireReports();
   document.getElementById("backAdminUsers").onclick=()=>appBack(()=>{view.page="home";render()});
-  document.getElementById("refreshFarmUsers").onclick=async()=>{const btn=document.getElementById("refreshFarmUsers");btn.disabled=true;btn.textContent="Refreshing…";await syncAdminFromNeon()};
+  document.getElementById("refreshFarmUsers").onclick=async()=>{const btn=document.getElementById("refreshFarmUsers");btn.disabled=true;btn.textContent=$t("Refreshing…");await syncAdminFromNeon()};
   const createBtn=document.getElementById("createInviteBtn");if(createBtn)createBtn.onclick=showCreateInviteModal;
   document.querySelectorAll("[data-user-actions]").forEach(btn=>{btn.onclick=()=>showMemberActions(btn.dataset.userActions)});
   document.querySelectorAll("[data-share-invite]").forEach(btn=>{btn.onclick=()=>sharePendingInvite(btn.dataset.shareInvite)});
@@ -2889,67 +2904,67 @@ function showMemberActions(memberId){
   if(!member)return;
   const role=String(member.role||"member").toLowerCase()==="admin"?"admin":"member";
   const newRole=role==="admin"?"member":"admin";
-  openModal(`<div class="modal-card"><div class="section-heading"><div><p class="eyebrow">Farm user</p><h2>${esc(member.display_name||"User")}</h2></div><button class="icon-button" id="closeMemberActions">×</button></div><div class="menu-list admin-action-list"><button class="soft" id="toggleMemberRole" type="button">Make ${newRole==="admin"?"admin":"member"}</button><button class="danger" id="removeFarmUser" type="button">Remove from farm</button></div></div>`,()=>{
+  openModal($T`<div class="modal-card"><div class="section-heading"><div><p class="eyebrow">Farm user</p><h2>${esc(member.display_name||$t("User"))}</h2></div><button class="icon-button" id="closeMemberActions">×</button></div><div class="menu-list admin-action-list"><button class="soft" id="toggleMemberRole" type="button">Make ${newRole==="admin"?$t("admin"):$t("member")}</button><button class="danger" id="removeFarmUser" type="button">Remove from farm</button></div></div>`,()=>{
     document.getElementById("closeMemberActions").onclick=closeModal;
     document.getElementById("toggleMemberRole").onclick=async()=>{
-      if(!confirm(`Change ${member.display_name||"this user"} to ${newRole}?`))return;
-      const btn=document.getElementById("toggleMemberRole");btn.disabled=true;btn.textContent="Saving…";
+      if(!confirm($T`Change ${member.display_name||$t("this user")} to ${$t(newRole)}?`))return;
+      const btn=document.getElementById("toggleMemberRole");btn.disabled=true;btn.textContent=$t("Saving…");
       try{
         const response=await apiFetch(`/api/members/${encodeURIComponent(member.id)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({role:newRole})});
         const data=await response.json().catch(()=>({}));
-        if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not change role");
+        if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not change role"));
         closeModal();await syncAdminFromNeon();
-      }catch(err){alert(`Could not change this user's role. ${err.message}`);btn.disabled=false;btn.textContent=`Make ${newRole==="admin"?"admin":"member"}`}
+      }catch(err){alert($T`Could not change this user's role. ${$t(err.message)}`);btn.disabled=false;btn.textContent=$T`Make ${newRole==="admin"?$t("admin"):$t("member")}`}
     };
     document.getElementById("removeFarmUser").onclick=async()=>{
-      if(!confirm(`Remove ${member.display_name||"this user"} from ${state.farmName||"the farm"}? They will no longer be able to see or change farm records.`))return;
-      const btn=document.getElementById("removeFarmUser");btn.disabled=true;btn.textContent="Removing…";
+      if(!confirm($T`Remove ${member.display_name||$t("this user")} from ${state.farmName||$t("the farm")}? They will no longer be able to see or change farm records.`))return;
+      const btn=document.getElementById("removeFarmUser");btn.disabled=true;btn.textContent=$t("Removing…");
       try{
         const response=await apiFetch(`/api/members/${encodeURIComponent(member.id)}`,{method:"DELETE"});
         const data=await response.json().catch(()=>({}));
-        if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not remove user");
+        if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not remove user"));
         closeModal();await syncAdminFromNeon();
-      }catch(err){alert(`Could not remove this user. ${err.message}`);btn.disabled=false;btn.textContent="Remove from farm"}
+      }catch(err){alert($T`Could not remove this user. ${$t(err.message)}`);btn.disabled=false;btn.textContent=$t("Remove from farm")}
     };
   });
 }
 function showCreateInviteModal(){
-  openModal(`<form class="modal-card" id="createInviteForm"><div class="section-heading"><div><p class="eyebrow">Farm access</p><h2>Invite a user</h2></div><button class="icon-button" id="closeCreateInvite" type="button">×</button></div><p class="muted admin-modal-copy">The link can be used once. The person creates their own login and joins ${esc(state.farmName||"your farm")}.</p><div class="stack"><label><span>Access level</span><select id="inviteRole"><option value="member" selected>Member — can use farm records</option><option value="admin">Admin — can also manage users</option></select></label><label><span>Link expires after</span><select id="inviteDays"><option value="1">1 day</option><option value="7" selected>7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label></div><div class="modal-actions"><button class="soft" id="cancelCreateInvite" type="button">Cancel</button><button class="primary" id="saveCreateInvite" type="submit">Create invite</button></div></form>`,()=>{
+  openModal($T`<form class="modal-card" id="createInviteForm"><div class="section-heading"><div><p class="eyebrow">Farm access</p><h2>Invite a user</h2></div><button class="icon-button" id="closeCreateInvite" type="button">×</button></div><p class="muted admin-modal-copy">The link can be used once. The person creates their own login and joins ${esc(state.farmName||$t("your farm"))}.</p><div class="stack"><label><span>Access level</span><select id="inviteRole"><option value="member" selected>Member — can use farm records</option><option value="admin">Admin — can also manage users</option></select></label><label><span>Link expires after</span><select id="inviteDays"><option value="1">1 day</option><option value="7" selected>7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label></div><div class="modal-actions"><button class="soft" id="cancelCreateInvite" type="button">Cancel</button><button class="primary" id="saveCreateInvite" type="submit">Create invite</button></div></form>`,()=>{
     document.getElementById("closeCreateInvite").onclick=closeModal;document.getElementById("cancelCreateInvite").onclick=closeModal;
     document.getElementById("createInviteForm").onsubmit=async e=>{
-      e.preventDefault();const btn=document.getElementById("saveCreateInvite");btn.disabled=true;btn.textContent="Creating…";
+      e.preventDefault();const btn=document.getElementById("saveCreateInvite");btn.disabled=true;btn.textContent=$t("Creating…");
       try{
         const role=document.getElementById("inviteRole").value;const expiresDays=Number(document.getElementById("inviteDays").value)||7;
-        if(role==="admin"&&!confirm("Give this invitation Admin access? Admins can invite or remove farm users and change roles.")){btn.disabled=false;btn.textContent="Create invite";return}
+        if(role==="admin"&&!confirm($t("Give this invitation Admin access? Admins can invite or remove farm users and change roles."))){btn.disabled=false;btn.textContent=$t("Create invite");return}
         const response=await apiFetch("/api/invites",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({role,expires_days:expiresDays})});
         const data=await response.json().catch(()=>({}));
-        if(!response.ok||!data.ok||!data.invite)throw new Error(data.error||data.message||"Could not create invite");
+        if(!response.ok||!data.ok||!data.invite)throw new Error(data.error||data.message||$t("Could not create invite"));
         farmInvites.unshift(data.invite);adminLoaded=true;closeModal();showInviteReadyModal(data.invite,data.farm_name||state.farmName);
-      }catch(err){alert(`Could not create invitation. ${err.message}`);btn.disabled=false;btn.textContent="Create invite"}
+      }catch(err){alert($T`Could not create invitation. ${$t(err.message)}`);btn.disabled=false;btn.textContent=$t("Create invite")}
     };
   });
 }
 function showInviteReadyModal(invite,farmName){
   const link=makeInviteUrl(invite.token);
-  openModal(`<div class="modal-card invite-ready-card"><div class="section-heading"><div><p class="eyebrow">Invitation ready</p><h2>Share this link</h2></div><button class="icon-button" id="closeInviteReady">×</button></div><p class="muted">This one-use link gives <strong>${String(invite.role||"member").toLowerCase()==="admin"?"Admin":"Member"}</strong> access and expires ${esc(formatDateTime(invite.expires_at))}.</p><div class="invite-link-box">${esc(link)}</div><div class="invite-share-grid"><button class="primary" id="shareNewInvite" type="button">Share invite</button><button class="soft" id="copyNewInvite" type="button">Copy link</button></div></div>`,()=>{
+  openModal($T`<div class="modal-card invite-ready-card"><div class="section-heading"><div><p class="eyebrow">Invitation ready</p><h2>Share this link</h2></div><button class="icon-button" id="closeInviteReady">×</button></div><p class="muted">This one-use link gives <strong>${String(invite.role||"member").toLowerCase()==="admin"?$t("Admin"):$t("Member")}</strong> access and expires ${esc(formatDateTime(invite.expires_at))}.</p><div class="invite-link-box">${esc(link)}</div><div class="invite-share-grid"><button class="primary" id="shareNewInvite" type="button">Share invite</button><button class="soft" id="copyNewInvite" type="button">Copy link</button></div></div>`,()=>{
     document.getElementById("closeInviteReady").onclick=()=>{closeModal();if(view.page==="adminUsers")renderAdminUsers()};
-    document.getElementById("shareNewInvite").onclick=async()=>{const result=await shareInviteLink(invite.token,farmName);if(result==="copied")alert("Invite link copied.")};
-    document.getElementById("copyNewInvite").onclick=async()=>{await copyText(link);const btn=document.getElementById("copyNewInvite");btn.textContent="Copied";setTimeout(()=>{if(document.body.contains(btn))btn.textContent="Copy link"},1500)};
+    document.getElementById("shareNewInvite").onclick=async()=>{const result=await shareInviteLink(invite.token,farmName);if(result==="copied")alert($t("Invite link copied."))};
+    document.getElementById("copyNewInvite").onclick=async()=>{await copyText(link);const btn=document.getElementById("copyNewInvite");btn.textContent=$t("Copied");setTimeout(()=>{if(document.body.contains(btn))btn.textContent=$t("Copy link")},1500)};
   });
 }
 async function sharePendingInvite(inviteId){
   const invite=farmInvites.find(i=>String(i.id)===String(inviteId));if(!invite)return;
-  try{const result=await shareInviteLink(invite.token,state.farmName);if(result==="copied")alert("Invite link copied.")}catch(err){alert(`Could not share invitation. ${err.message}`)}
+  try{const result=await shareInviteLink(invite.token,state.farmName);if(result==="copied")alert($t("Invite link copied."))}catch(err){alert($T`Could not share invitation. ${$t(err.message)}`)}
 }
 async function revokePendingInvite(inviteId){
   const invite=farmInvites.find(i=>String(i.id)===String(inviteId));if(!invite)return;
-  if(!confirm("Revoke this invitation link? It will stop working immediately."))return;
+  if(!confirm($t("Revoke this invitation link? It will stop working immediately.")))return;
   try{
     const response=await apiFetch(`/api/invites/${encodeURIComponent(invite.id)}`,{method:"DELETE"});
     const data=await response.json().catch(()=>({}));
-    if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not revoke invite");
+    if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not revoke invite"));
     farmInvites=farmInvites.filter(i=>String(i.id)!==String(invite.id));renderAdminUsers();
-  }catch(err){alert(`Could not revoke invitation. ${err.message}`)}
+  }catch(err){alert($T`Could not revoke invitation. ${$t(err.message)}`)}
 }
 // ================================================================
 // PASTURE NOTES
@@ -3072,9 +3087,9 @@ async function syncPastureNotesFromNeon({rerender=false}={}){
       await flushPastureQueue();
       const response=await apiFetch("/api/pasture-notes",{headers:{Accept:"application/json"},cache:"no-store"});
       const data=await response.json().catch(()=>({}));
-      if(!response.ok||!data.ok||!Array.isArray(data.notes))throw new Error(data.error||data.message||"Could not load pasture notes");
+      if(!response.ok||!data.ok||!Array.isArray(data.notes))throw new Error(data.error||data.message||$t("Could not load pasture notes"));
       const notes=data.notes.map(n=>({
-        id:n.id,title:String(n.title||"Pasture note"),createdByName:n.created_by_name||"",createdAt:n.created_at||null,updatedAt:n.updated_at||null,
+        id:n.id,title:String(n.title||$t("Pasture note")),createdByName:n.created_by_name||"",createdAt:n.created_at||null,updatedAt:n.updated_at||null,
         items:(n.items||[]).map(i=>({id:i.id,brand:String(i.brand_number||""),checked:Boolean(i.checked),checkedByName:i.checked_by_name||"",addedByName:i.added_by_name||"",calfId:i.calf_id||null,createdAt:i.created_at||null}))
       }));
       // Changes still waiting to be sent stay visible on top of the server copy.
@@ -3085,7 +3100,7 @@ async function syncPastureNotesFromNeon({rerender=false}={}){
       return true;
     }catch(err){
       console.error("Could not sync pasture notes",err);
-      pastureLoadError=isNetworkError(err)?"":(err?.message||"Could not load pasture notes");
+      pastureLoadError=isNetworkError(err)?"":(err?.message||$t("Could not load pasture notes"));
       return false;
     }finally{
       pastureSyncInFlight=null;
@@ -3097,9 +3112,9 @@ async function syncPastureNotesFromNeon({rerender=false}={}){
 function pastureSyncLine(){
   const waiting=(state.pastureQueue||[]).length;
   if(offlineMode||(typeof navigator!=="undefined"&&navigator.onLine===false))
-    return `<div class="pasture-sync offline">No signal. ${waiting?`${waiting} change${waiting===1?"":"s"} saved on this phone, will`:"Notes will"} sync when you're back online.</div>`;
-  if(waiting)return `<div class="pasture-sync">Syncing ${waiting} change${waiting===1?"":"s"}…</div>`;
-  if(pastureLoadError)return `<div class="pasture-sync offline">Could not refresh: ${esc(pastureLoadError)}</div>`;
+    return $T`<div class="pasture-sync offline">No signal. ${waiting?$T`${waiting} change${waiting===1?"":"s"} saved on this phone, will`:$t("Notes will")} sync when you're back online.</div>`;
+  if(waiting)return $T`<div class="pasture-sync">Syncing ${waiting} change${waiting===1?"":"s"}…</div>`;
+  if(pastureLoadError)return $T`<div class="pasture-sync offline">Could not refresh: ${esc($t(pastureLoadError))}</div>`;
   return "";
 }
 function noteCounts(note){
@@ -3108,17 +3123,17 @@ function noteCounts(note){
   const saved=note.items.filter(i=>itemSavedCalf(i)).length;
   return{total,checked,saved};
 }
-function shortDay(iso){try{return new Intl.DateTimeFormat("en",{month:"short",day:"numeric",year:"numeric"}).format(new Date(iso))}catch{return ""}}
+function shortDay(iso){try{return new Intl.DateTimeFormat(dateLocale(),{month:"short",day:"numeric",year:"numeric"}).format(new Date(iso))}catch{return ""}}
 function pastureHomeSub(){
   ensurePastureState();
   const open=state.pastureNotes.filter(n=>n.items.some(i=>cowForBrand(i.brand)&&!itemSavedCalf(i))).length;
-  if(!state.pastureNotes.length)return `${capital(idNumber(true))} from the pasture`;
-  return `${state.pastureNotes.length} ${state.pastureNotes.length===1?"note":"notes"}${open?` · ${open} with calves to save`:""}`;
+  if(!state.pastureNotes.length)return $T`${capital(idNumber(true))} from the pasture`;
+  return `${state.pastureNotes.length} ${state.pastureNotes.length===1?$t("note"):$t("notes")}${open?$T` · ${open} with calves to save`:""}`;
 }
 function openPastureNotes(){view.page="pastureNotes";render();syncPastureNotesFromNeon({rerender:true});if(!state.cows.length)syncCowsFromNeon({rerender:false})}
 function createPastureNote(){
   const id=newId();
-  const title=`Calving ${new Intl.DateTimeFormat("en",{month:"short",day:"numeric"}).format(new Date())}`;
+  const title=$T`Calving ${new Intl.DateTimeFormat(dateLocale(),{month:"short",day:"numeric"}).format(new Date())}`;
   queuePastureOp({op:"createNote",id,title});
   view.pastureNoteId=id;view.page="pastureNote";render();
   setTimeout(()=>document.getElementById("pastureBrandInput")?.focus(),50);
@@ -3126,10 +3141,10 @@ function createPastureNote(){
 function renderPastureNotes(){
   ensurePastureState();
   const notes=[...state.pastureNotes].sort((a,b)=>new Date(b.createdAt||0)-new Date(a.createdAt||0));
-  usePage(`<main class="screen lists-screen pasture-screen">
-    <header class="topbar"><div class="back-title"><button class="icon-button" id="backPastureHome">←</button><div><p class="eyebrow">${esc(state.farmName||"Farm")}</p><h1 class="page-title">Pasture Notes</h1></div></div><button class="primary small" id="newPastureNote">+ New</button></header>
+  usePage($T`<main class="screen lists-screen pasture-screen">
+    <header class="topbar"><div class="back-title"><button class="icon-button" id="backPastureHome">←</button><div><p class="eyebrow">${esc(state.farmName||$t("Farm"))}</p><h1 class="page-title">Pasture Notes</h1></div></div><button class="primary small" id="newPastureNote">+ New</button></header>
     ${pastureSyncLine()}
-    ${notes.length?`<section class="cow-lists-grid">${notes.map(note=>{const c=noteCounts(note);return `<button class="cow-list-card" data-pasture-note="${attr(note.id)}"><div><strong>${esc(note.title)}</strong><span>${c.total} ${c.total===1?"number":"numbers"} · ${c.checked} checked · ${c.saved} ${c.saved===1?"calf":"calves"} saved</span>${note.createdAt?`<span class="cow-list-created">${esc(shortDay(note.createdAt))}${note.createdByName?` · ${esc(note.createdByName)}`:""}</span>`:""}</div><span class="chevron">›</span></button>`}).join("")}</section>`:'<div class="empty"><strong>No pasture notes yet.</strong><br>Tap + New, then type the '+idNumber(true)+' of the cows you see.</div>'}
+    ${notes.length?`<section class="cow-lists-grid">${notes.map(note=>{const c=noteCounts(note);return $T`<button class="cow-list-card" data-pasture-note="${attr(note.id)}"><div><strong>${esc(note.title)}</strong><span>${c.total} ${c.total===1?$t("number"):$t("numbers")} · ${c.checked} checked · ${c.saved} ${c.saved===1?$t("calf"):$t("calves")} saved</span>${note.createdAt?`<span class="cow-list-created">${esc(shortDay(note.createdAt))}${note.createdByName?` · ${esc(note.createdByName)}`:""}</span>`:""}</div><span class="chevron">›</span></button>`}).join("")}</section>`:$T`<div class="empty"><strong>No pasture notes yet.</strong><br>Tap + New, then type the ${idNumber(true)} of the cows you see.</div>`}
   </main>`);
   document.getElementById("backPastureHome").onclick=()=>appBack(()=>{view.page="home";render()});
   document.getElementById("newPastureNote").onclick=createPastureNote;
@@ -3137,13 +3152,13 @@ function renderPastureNotes(){
 }
 function pastureItemStatus(item){
   const cow=cowForBrand(item.brand);
-  if(!cow&&state.cows.length)return `<span class="pasture-status missing">Number doesn't exist in cow records</span>`;
-  if(!cow)return `<span class="pasture-status">Cow records still loading…</span>`;
+  if(!cow&&state.cows.length)return $T`<span class="pasture-status missing">Number doesn't exist in cow records</span>`;
+  if(!cow)return $T`<span class="pasture-status">Cow records still loading…</span>`;
   const saved=itemSavedCalf(item);
-  if(saved)return `<span class="pasture-status saved">✓ Calf saved${saved.month?` · ${monthName(saved.month)} ${saved.year}`:""}</span>`;
+  if(saved)return $T`<span class="pasture-status saved">✓ Calf saved${saved.month?` · ${monthName(saved.month)} ${saved.year}`:""}</span>`;
   const thisYear=latestCurrentYearCalf(cow);
-  const owner=cow.owner?esc(cow.owner):"No owner";
-  return `<span class="pasture-status">${owner}${thisYear?` · <em>already has a calf ${monthName(thisYear.month)} ${thisYear.year}</em>`:""}</span>`;
+  const owner=cow.owner?esc(cow.owner):$t("No owner");
+  return `<span class="pasture-status">${owner}${thisYear?$T` · <em>already has a calf ${monthName(thisYear.month)} ${thisYear.year}</em>`:""}</span>`;
 }
 function renderPastureNote(){
   ensurePastureState();
@@ -3152,7 +3167,7 @@ function renderPastureNote(){
   const numeric=brandsLookNumeric();
   const eligible=note.items.filter(i=>cowForBrand(i.brand)&&!itemSavedCalf(i)).length;
   const missing=state.cows.length?note.items.filter(i=>!cowForBrand(i.brand)).length:0;
-  usePage(`<main class="screen lists-screen pasture-screen pasture-note-screen">
+  usePage($T`<main class="screen lists-screen pasture-screen pasture-note-screen">
     <header class="topbar"><div class="back-title"><button class="icon-button" id="backPastureNotes">←</button><div><p class="eyebrow">Pasture note</p><h1 class="page-title">${esc(note.title)}</h1></div></div><button class="icon-button" id="pastureNoteMenu" aria-label="Note options">•••</button></header>
     ${pastureSyncLine()}
     <form class="pasture-add" id="pastureAddForm" autocomplete="off">
@@ -3163,12 +3178,12 @@ function renderPastureNote(){
     ${note.items.length?`<section class="pasture-items">${note.items.map(item=>{
       const cow=cowForBrand(item.brand);const saved=itemSavedCalf(item);
       return `<div class="pasture-item ${item.checked?"checked":""} ${!cow&&state.cows.length?"missing":""}" data-item-row="${attr(item.id)}">
-        <button class="pasture-check" type="button" data-check-item="${attr(item.id)}" aria-label="${item.checked?"Uncheck":"Check"} ${attr(item.brand)}" aria-pressed="${item.checked}">${item.checked?"✓":""}</button>
+        <button class="pasture-check" type="button" data-check-item="${attr(item.id)}" aria-label="${item.checked?$t("Uncheck"):$t("Check")} ${attr(item.brand)}" aria-pressed="${item.checked}">${item.checked?"✓":""}</button>
         <button class="pasture-item-main" type="button" data-item-menu="${attr(item.id)}"><span class="pasture-brand">${esc(item.brand)}</span>${pastureItemStatus(item)}</button>
-        ${cow?`<button class="pasture-info" type="button" data-item-cow="${attr(cow.id)}">Info</button>`:`<span></span>`}
-      </div>`}).join("")}</section>`:'<div class="empty">Type a '+idNumber()+' above and tap Add.<br>You can add several at once, separated by spaces or commas.</div>'}
-    ${missing?`<p class="pasture-footnote">${missing} ${missing===1?"number isn't":"numbers aren't"} in the cow records. Tap ${missing===1?"it":"one"} to fix or delete it.</p>`:""}
-    <div class="pasture-save-bar"><button class="primary" id="pastureSaveCalves" ${eligible?"":"disabled"}>${eligible?`Save calves (${eligible})`:"No calves left to save"}</button></div>
+        ${cow?$T`<button class="pasture-info" type="button" data-item-cow="${attr(cow.id)}">Info</button>`:`<span></span>`}
+      </div>`}).join("")}</section>`:$T`<div class="empty">Type a ${idNumber()} above and tap Add.<br>You can add several at once, separated by spaces or commas.</div>`}
+    ${missing?$T`<p class="pasture-footnote">${missing} ${missing===1?$t("number isn't"):$t("numbers aren't")} in the cow records. Tap ${missing===1?$t("it"):$t("one")} to fix or delete it.</p>`:""}
+    <div class="pasture-save-bar"><button class="primary" id="pastureSaveCalves" ${eligible?"":"disabled"}>${eligible?$T`Save calves (${eligible})`:$t("No calves left to save")}</button></div>
   </main>`);
   document.getElementById("backPastureNotes").onclick=()=>appBack(()=>{view.page="pastureNotes";render()});
   document.getElementById("pastureNoteMenu").onclick=()=>showPastureNoteMenu(note);
@@ -3179,9 +3194,9 @@ function renderPastureNote(){
     if(!brands.length){input.focus();return}
     const messages=[];
     for(const brand of brands){
-      if(note.items.some(i=>sameBrand(i.brand,brand))){messages.push(`${brand} is already on this note`);continue}
+      if(note.items.some(i=>sameBrand(i.brand,brand))){messages.push($T`${brand} is already on this note`);continue}
       queuePastureOp({op:"addItem",noteId:note.id,id:newId(),brand});
-      if(state.cows.length&&!cowForBrand(brand))messages.push(`${brand} doesn't exist in cow records`);
+      if(state.cows.length&&!cowForBrand(brand))messages.push($T`${brand} doesn't exist in cow records`);
     }
     view.pastureHint=messages.join(" · ");
     view.pastureRefocus=true;
@@ -3217,14 +3232,14 @@ function openCowFromPasture(cowId){
   view.cowId=cowId;view.cowReturnPage="pastureNote";view.page="cow";render();
 }
 function showPastureNoteMenu(note){
-  openModal(`<div class="modal-card"><p class="eyebrow">Pasture note</p><h2>${esc(note.title)}</h2><div class="menu-list" style="margin-top:14px">
+  openModal($T`<div class="modal-card"><p class="eyebrow">Pasture note</p><h2>${esc(note.title)}</h2><div class="menu-list" style="margin-top:14px">
     <button class="soft" id="renamePastureNote">Rename note</button>
     <button class="soft" id="uncheckAllPasture">Uncheck all</button>
     <button class="danger" id="deletePastureNote">Delete note</button>
     <button class="soft" id="closePastureMenu">Cancel</button></div></div>`,()=>{
     document.getElementById("closePastureMenu").onclick=closeModal;
     document.getElementById("renamePastureNote").onclick=()=>{
-      openModal(`<form class="modal-card" id="renamePastureForm"><p class="eyebrow">Pasture note</p><h2>Rename note</h2><div class="stack"><label><span>Name</span><input id="pastureTitleInput" maxlength="100" required value="${attr(note.title)}"></label></div><div class="modal-actions"><button type="button" class="soft" id="cancelRenamePasture">Cancel</button><button class="primary" type="submit">Save</button></div></form>`,()=>{
+      openModal($T`<form class="modal-card" id="renamePastureForm"><p class="eyebrow">Pasture note</p><h2>Rename note</h2><div class="stack"><label><span>Name</span><input id="pastureTitleInput" maxlength="100" required value="${attr(note.title)}"></label></div><div class="modal-actions"><button type="button" class="soft" id="cancelRenamePasture">Cancel</button><button class="primary" type="submit">Save</button></div></form>`,()=>{
         const t=document.getElementById("pastureTitleInput");t.focus();t.select();
         document.getElementById("cancelRenamePasture").onclick=closeModal;
         document.getElementById("renamePastureForm").onsubmit=e=>{e.preventDefault();const title=t.value.trim().slice(0,100);if(!title)return;queuePastureOp({op:"renameNote",id:note.id,title});closeModal();render()};
@@ -3236,7 +3251,7 @@ function showPastureNoteMenu(note){
     };
     document.getElementById("deletePastureNote").onclick=()=>{
       const c=noteCounts(note);
-      if(!confirm(`Delete "${note.title}"?${c.saved?` The ${c.saved} ${c.saved===1?"calf":"calves"} already saved will stay in the cow records.`:""}`))return;
+      if(!confirm($T`Delete "${note.title}"?${c.saved?$T` The ${c.saved} ${c.saved===1?$t("calf"):$t("calves")} already saved will stay in the cow records.`:""}`))return;
       queuePastureOp({op:"deleteNote",id:note.id});
       closeModal();view.page="pastureNotes";render();
     };
@@ -3245,39 +3260,39 @@ function showPastureNoteMenu(note){
 function showPastureItemMenu(note,item){
   const cow=cowForBrand(item.brand);
   const saved=itemSavedCalf(item);
-  openModal(`<div class="modal-card"><p class="eyebrow">${esc(note.title)}</p><h2>Cow ${esc(item.brand)}</h2>
-    <p class="muted" style="margin:6px 0 0">${cow?`${esc(cow.owner||"No owner")} · ${(cow.calves||[]).length} ${(cow.calves||[]).length===1?"calf":"calves"} on record`:"This number doesn't exist in the cow records."}${item.addedByName?`<br>Added by ${esc(item.addedByName)}`:""}${item.checked&&item.checkedByName?` · checked by ${esc(item.checkedByName)}`:""}</p>
+  openModal($T`<div class="modal-card"><p class="eyebrow">${esc(note.title)}</p><h2>Cow ${esc(item.brand)}</h2>
+    <p class="muted" style="margin:6px 0 0">${cow?$T`${esc(cow.owner||$t("No owner"))} · ${(cow.calves||[]).length} ${(cow.calves||[]).length===1?$t("calf"):$t("calves")} on record`:$t("This number doesn't exist in the cow records.")}${item.addedByName?$T`<br>Added by ${esc(item.addedByName)}`:""}${item.checked&&item.checkedByName?$T` · checked by ${esc(item.checkedByName)}`:""}</p>
     <div class="menu-list" style="margin-top:14px">
-    ${cow?'<button class="soft" id="pastureItemCow">See cow information</button>':""}
-    ${saved?"":'<button class="soft" id="pastureItemEdit">Fix the number</button>'}
+    ${cow?$t('<button class="soft" id="pastureItemCow">See cow information</button>'):""}
+    ${saved?"":$t('<button class="soft" id="pastureItemEdit">Fix the number</button>')}
     <button class="danger" id="pastureItemDelete">Remove from note</button>
     <button class="soft" id="pastureItemClose">Cancel</button></div></div>`,()=>{
     document.getElementById("pastureItemClose").onclick=closeModal;
     const cowBtn=document.getElementById("pastureItemCow");if(cowBtn)cowBtn.onclick=()=>openCowFromPasture(cow.id);
     const editBtn=document.getElementById("pastureItemEdit");
     if(editBtn)editBtn.onclick=()=>{
-      openModal(`<form class="modal-card" id="editPastureItemForm"><p class="eyebrow">${esc(note.title)}</p><h2>Fix the number</h2><div class="stack"><label><span>${capital(idNumber())}</span><input id="pastureItemBrand" ${brandsLookNumeric()?'inputmode="numeric"':""} maxlength="40" required value="${attr(item.brand)}"></label><p class="pasture-edit-check muted" id="pastureEditCheck"></p></div><div class="modal-actions"><button type="button" class="soft" id="cancelPastureEdit">Cancel</button><button class="primary" type="submit">Save</button></div></form>`,()=>{
+      openModal($T`<form class="modal-card" id="editPastureItemForm"><p class="eyebrow">${esc(note.title)}</p><h2>Fix the number</h2><div class="stack"><label><span>${capital(idNumber())}</span><input id="pastureItemBrand" ${brandsLookNumeric()?'inputmode="numeric"':""} maxlength="40" required value="${attr(item.brand)}"></label><p class="pasture-edit-check muted" id="pastureEditCheck"></p></div><div class="modal-actions"><button type="button" class="soft" id="cancelPastureEdit">Cancel</button><button class="primary" type="submit">Save</button></div></form>`,()=>{
         const inp=document.getElementById("pastureItemBrand");const check=document.getElementById("pastureEditCheck");
-        const show=()=>{const b=cleanBrand(inp.value);check.textContent=!b?"":cowForBrand(b)?`✓ Cow ${b} is in the records`:state.cows.length?`${b} doesn't exist in cow records`:""};
+        const show=()=>{const b=cleanBrand(inp.value);check.textContent=!b?"":cowForBrand(b)?$T`✓ Cow ${b} is in the records`:state.cows.length?$T`${b} doesn't exist in cow records`:""};
         inp.addEventListener("input",show);show();inp.focus();inp.select();
         document.getElementById("cancelPastureEdit").onclick=closeModal;
         document.getElementById("editPastureItemForm").onsubmit=e=>{
           e.preventDefault();const brand=cleanBrand(inp.value);if(!brand)return;
-          if(note.items.some(i=>i.id!==item.id&&sameBrand(i.brand,brand))){alert(`${brand} is already on this note.`);return}
+          if(note.items.some(i=>i.id!==item.id&&sameBrand(i.brand,brand))){alert($T`${brand} is already on this note.`);return}
           if(brand!==item.brand)queuePastureOp({op:"updateItem",noteId:note.id,id:item.id,brand});
           closeModal();render();
         };
       });
     };
     document.getElementById("pastureItemDelete").onclick=()=>{
-      if(saved&&!confirm(`Remove ${item.brand} from this note? The calf already saved stays in the cow records.`))return;
+      if(saved&&!confirm($T`Remove ${item.brand} from this note? The calf already saved stays in the cow records.`))return;
       queuePastureOp({op:"deleteItem",noteId:note.id,id:item.id});
       closeModal();render();
     };
   });
 }
 function calfDetailFieldsHtml(id,d){
-  return `<label>
+  return $T`<label>
       <span>Gender</span>
       <select data-field="gender" data-id="${attr(id)}">
         <option value="">Optional</option>
@@ -3301,7 +3316,7 @@ function calfDetailFieldsHtml(id,d){
 function showPastureCalvesModal(note){
   const now=new Date();
   const rows=note.items.filter(i=>cowForBrand(i.brand)&&!itemSavedCalf(i)).map(i=>({item:i,cow:cowForBrand(i.brand)}));
-  if(!rows.length){alert("There are no numbers on this note left to save.");return}
+  if(!rows.length){alert($t("There are no numbers on this note left to save."));return}
   const anyChecked=rows.some(r=>r.item.checked);
   const details={};
   for(const r of rows)details[r.item.id]={include:anyChecked?r.item.checked:true,gender:"",color:"",dead:false,notes:"",open:false};
@@ -3311,10 +3326,10 @@ function showPastureCalvesModal(note){
   const rowsHtml=()=>rows.map(({item,cow})=>{
     const d=details[item.id];
     const thisYear=latestCurrentYearCalf(cow);
-    return `<div class="batch-cow-row pasture-calf-row ${d.include?"":"excluded"}">
+    return $T`<div class="batch-cow-row pasture-calf-row ${d.include?"":"excluded"}">
       <div class="batch-cow-main">
-        <label class="pasture-include"><input type="checkbox" data-include="${attr(item.id)}" ${d.include?"checked":""}><span><strong>Cow ${esc(cow.brand)}</strong><small>${esc(cow.owner||"No owner")}${thisYear?` · already has a calf ${monthName(thisYear.month)} ${thisYear.year}`:""}</small></span></label>
-        <button type="button" class="link-btn batch-info-toggle" data-toggle="${attr(item.id)}" ${d.include?"":"disabled"}>${d.open?"Hide information":"Add information"}</button>
+        <label class="pasture-include"><input type="checkbox" data-include="${attr(item.id)}" ${d.include?"checked":""}><span><strong>Cow ${esc(cow.brand)}</strong><small>${esc(cow.owner||$t("No owner"))}${thisYear?$T` · already has a calf ${monthName(thisYear.month)} ${thisYear.year}`:""}</small></span></label>
+        <button type="button" class="link-btn batch-info-toggle" data-toggle="${attr(item.id)}" ${d.include?"":"disabled"}>${d.open?$t("Hide information"):$t("Add information")}</button>
       </div>
       <div class="batch-cow-details ${d.open&&d.include?"":"hidden"}">${calfDetailFieldsHtml(item.id,d)}</div>
     </div>`}).join("");
@@ -3324,7 +3339,7 @@ function showPastureCalvesModal(note){
     wrap.innerHTML=rowsHtml();
     const count=rows.filter(r=>details[r.item.id].include).length;
     const btn=document.getElementById("savePastureCalves");
-    btn.textContent=count?`Save ${count} ${count===1?"calf":"calves"}`:"Pick at least one cow";btn.disabled=!count;
+    btn.textContent=count?$T`Save ${count} ${count===1?$t("calf"):$t("calves")}`:$t("Pick at least one cow");btn.disabled=!count;
     wrap.querySelectorAll("[data-include]").forEach(cb=>cb.onchange=()=>{details[cb.dataset.include].include=cb.checked;paint()});
     wrap.querySelectorAll("[data-toggle]").forEach(b=>b.onclick=()=>{const d=details[b.dataset.toggle];d.open=!d.open;paint()});
     wrap.querySelectorAll("[data-field]").forEach(el=>{
@@ -3333,16 +3348,16 @@ function showPastureCalvesModal(note){
     });
   };
 
-  openModal(`<form class="modal-card batch-calves-modal" id="pastureCalvesForm">
+  openModal($T`<form class="modal-card batch-calves-modal" id="pastureCalvesForm">
     <p class="eyebrow">${esc(note.title)}</p>
     <h2>Save calves</h2>
-    <p class="muted">One calf will be added to each cow you keep ticked. ${anyChecked?"Only the numbers you checked off are ticked.":""} You can add details for each calf now or later.</p>
+    <p class="muted">One calf will be added to each cow you keep ticked. ${anyChecked?$t("Only the numbers you checked off are ticked."):""} You can add details for each calf now or later.</p>
     <div class="batch-date-row">
       <label><span>Month born</span><select id="pastureMonth">${Array.from({length:12},(_,i)=>i+1).map(m=>`<option value="${m}" ${m===batch.month?"selected":""}>${fullMonthName(m)}</option>`).join("")}</select></label>
       <label><span>Year</span><input id="pastureYear" type="number" min="1900" max="2200" value="${batch.year}" required></label>
     </div>
     <div class="batch-cow-list" id="pastureCalfRows"></div>
-    ${missing.length?`<p class="pasture-footnote">Not included because they don't exist in the cow records: ${missing.map(esc).join(", ")}</p>`:""}
+    ${missing.length?$T`<p class="pasture-footnote">Not included because they don't exist in the cow records: ${missing.map(esc).join(", ")}</p>`:""}
     <div class="modal-actions batch-actions">
       <button type="button" class="soft" id="cancelPastureCalves">Cancel</button>
       <button type="submit" class="primary" id="savePastureCalves">Save</button>
@@ -3354,36 +3369,36 @@ function showPastureCalvesModal(note){
       e.preventDefault();
       const month=Number(document.getElementById("pastureMonth").value);
       const year=Number(document.getElementById("pastureYear").value);
-      if(!Number.isInteger(year)||year<1900||year>2200){alert("Enter a valid year.");return}
+      if(!Number.isInteger(year)||year<1900||year>2200){alert($t("Enter a valid year."));return}
       const chosen=rows.filter(r=>details[r.item.id].include);
       if(!chosen.length)return;
-      if(navigator.onLine===false){alert("Saving calves needs a connection. Your note is safe on this phone. Try again when you have signal.");return}
+      if(navigator.onLine===false){alert($t("Saving calves needs a connection. Your note is safe on this phone. Try again when you have signal."));return}
       const btn=document.getElementById("savePastureCalves");
-      btn.disabled=true;btn.textContent="Syncing note…";
+      btn.disabled=true;btn.textContent=$t("Syncing note…");
       // The note entries must be on the server before calves can be linked to them.
       const flushed=await flushPastureQueue();
-      if(!flushed){btn.disabled=false;btn.textContent=`Save ${chosen.length} ${chosen.length===1?"calf":"calves"}`;alert("Couldn't reach the server. Your note is safe on this phone. Try again when you have signal.");return}
+      if(!flushed){btn.disabled=false;btn.textContent=$T`Save ${chosen.length} ${chosen.length===1?$t("calf"):$t("calves")}`;alert($t("Couldn't reach the server. Your note is safe on this phone. Try again when you have signal."));return}
       let saved=0;const skipped=[];
       try{
         for(const {item,cow} of chosen){
-          btn.textContent=`Saving ${saved+1}/${chosen.length}…`;
+          btn.textContent=$T`Saving ${saved+1}/${chosen.length}…`;
           const d=details[item.id];
           const response=await apiFetch("/api/calves",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
             cow_id:cow.id,birth_month:month,birth_year:year,gender:d.gender||null,color:(d.color||"").trim()||null,is_dead:!!d.dead,notes:(d.notes||"").trim()||null,pasture_note_item_id:item.id
           })});
           const data=await response.json().catch(()=>({}));
-          if(response.status===409){skipped.push(`${cow.brand} (already saved)`);continue}
-          if(!response.ok||!data.ok)throw new Error(`Cow ${cow.brand}: ${data.error||data.message||`HTTP ${response.status}`}`);
+          if(response.status===409){skipped.push($T`${cow.brand} (already saved)`);continue}
+          if(!response.ok||!data.ok)throw new Error($T`Cow ${cow.brand}: ${$t(data.error||data.message)||$T`HTTP ${response.status}`}`);
           saved++;
         }
         await Promise.all([syncCowsFromNeon({rerender:false}),syncPastureNotesFromNeon({rerender:false})]);
         closeModal();render();
-        alert(`${saved} ${saved===1?"calf":"calves"} saved.${skipped.length?` Skipped: ${skipped.join(", ")}.`:""}`);
+        alert($T`${saved} ${saved===1?$t("calf"):$t("calves")} saved.${skipped.length?$T` Skipped: ${skipped.join(", ")}.`:""}`);
       }catch(err){
         console.error("Could not save pasture calves",err);
         await Promise.all([syncCowsFromNeon({rerender:false}),syncPastureNotesFromNeon({rerender:false})]);
         closeModal();render();
-        alert(saved?`${saved} of ${chosen.length} calves were saved before an error. The note shows which ones. ${err.message}`:`Could not save calves. ${err.message}`);
+        alert(saved?$T`${saved} of ${chosen.length} calves were saved before an error. The note shows which ones. ${$t(err.message)}`:$T`Could not save calves. ${$t(err.message)}`);
       }
     };
   });
@@ -3409,9 +3424,9 @@ async function resumeAfterOffline(){
   if(!offlineMode)return;
   try{
     const session=await getAuthSession();
-    if(!session?.user){offlineMode=false;view.page="login";renderLogin("Please sign in again.");return}
+    if(!session?.user){offlineMode=false;view.page="login";renderLogin($t("Please sign in again."));return}
     authSession=session;adoptLocalDataFor(session);
-    if(!(await verifyFarmAccess())){authSession=null;view.page="login";renderLogin("This account no longer has access to the farm.");return}
+    if(!(await verifyFarmAccess())){authSession=null;view.page="login";renderLogin($t("This account no longer has access to the farm."));return}
     adoptLocalDataFor(session);state.currentUser=authDisplayName(session);saveState();
     await probeAdminAccess();
     await Promise.all([syncCowsFromNeon({rerender:false}),syncPastureNotesFromNeon({rerender:false}),syncMessagesFromNeon({rerender:false})]);
@@ -3488,65 +3503,66 @@ function setupAutoSync(){
 }
 
 function showFarmMenu(){
-  const usersButton=adminAccess===true?'<button class="soft" id="farmUsers">Farm users</button>':'';
-  openModal(`<div class="modal-card"><div class="section-heading"><div><p class="eyebrow">Account</p><h2>${esc(state.currentUser)}</h2></div><button class="icon-button" id="closeMenu">×</button></div><div class="menu-list farm-menu"><button class="soft" id="activityLog">Activity</button>${usersButton}<button class="soft" id="farmProfile">Farm profile</button><button class="soft" id="notificationsSettings">Notifications</button><button class="soft" id="privacyAccount">Privacy & account</button>${!isStandalone()?'<button class="soft" id="installApp">Install app</button>':''}<button class="soft menu-logout" id="logout">Log out</button></div></div>`,()=>{
+  const usersButton=adminAccess===true?$t('<button class="soft" id="farmUsers">Farm users</button>'):'';
+  openModal($T`<div class="modal-card"><div class="section-heading"><div><p class="eyebrow">Account</p><h2>${esc(state.currentUser)}</h2></div><button class="icon-button" id="closeMenu">×</button></div><div class="menu-list farm-menu"><button class="soft" id="activityLog">Activity</button>${usersButton}<button class="soft" id="farmProfile">Farm profile</button><button class="soft" id="notificationsSettings">Notifications</button><button class="soft" id="switchLanguage" lang="${isPortuguese()?"en":"pt-BR"}">${otherLanguageName()}</button><button class="soft" id="privacyAccount">Privacy & account</button>${!isStandalone()?$t('<button class="soft" id="installApp">Install app</button>'):''}<button class="soft menu-logout" id="logout">Log out</button></div></div>`,()=>{
     document.getElementById("closeMenu").onclick=closeModal;
     document.getElementById("activityLog").onclick=()=>{closeModal();view.page="activity";activityLoaded=false;activityError="";render();syncActivityFromNeon()};
     const usersBtn=document.getElementById("farmUsers");if(usersBtn)usersBtn.onclick=()=>{closeModal();view.page="adminUsers";adminLoaded=false;adminError="";render();syncAdminFromNeon()};
     document.getElementById("farmProfile").onclick=showFarmProfile;
     document.getElementById("notificationsSettings").onclick=async()=>{closeModal();await showNotificationSettingsModal()};
-    document.getElementById("privacyAccount").onclick=()=>{if(!authSession?.user){alert("Connect to the internet to manage your account.");return}showPrivacySheet()};
+    document.getElementById("switchLanguage").onclick=()=>{switchLanguage();closeModal();render()};
+    document.getElementById("privacyAccount").onclick=()=>{if(!authSession?.user){alert($t("Connect to the internet to manage your account."));return}showPrivacySheet()};
     const installBtn=document.getElementById("installApp");if(installBtn)installBtn.onclick=async()=>{closeModal();await installPwa()};
-    document.getElementById("logout").onclick=async()=>{const btn=document.getElementById("logout");const waiting=(state.pastureQueue||[]).length;if(waiting&&!(await flushPastureQueue())&&!confirm(`${waiting} pasture note change${waiting===1?" has not":"s have not"} synced yet and will be lost if you log out now. Log out anyway?`))return;btn.disabled=true;btn.textContent="Logging out…";if(getDeviceLogin()){try{await apiFetch("/api/device-login",{method:"DELETE"})}catch(err){console.warn("Could not remove stay-signed-in login",err)}}try{clearDeviceLogin();await authClient.signOut()}catch(err){console.error("Neon Auth sign out failed",err)}authSession=null;adminAccess=null;farmMembers=[];farmInvites=[];resetLocalFarmData();closeModal();view.page="login";render()};
+    document.getElementById("logout").onclick=async()=>{const btn=document.getElementById("logout");const waiting=(state.pastureQueue||[]).length;if(waiting&&!(await flushPastureQueue())&&!confirm($T`${waiting} pasture note ${waiting===1?$t("change has not"):$t("changes have not")} synced yet and will be lost if you log out now. Log out anyway?`))return;btn.disabled=true;btn.textContent=$t("Logging out…");if(getDeviceLogin()){try{await apiFetch("/api/device-login",{method:"DELETE"})}catch(err){console.warn("Could not remove stay-signed-in login",err)}}try{clearDeviceLogin();await authClient.signOut()}catch(err){console.error("Neon Auth sign out failed",err)}authSession=null;adminAccess=null;farmMembers=[];farmInvites=[];resetLocalFarmData();closeModal();view.page="login";render()};
   });
 }
 function showFarmProfile(){
   // The farm name and brand/tag choice are shared, so only admins change them.
   if(adminAccess!==true){
-    openModal(`<div class="modal-card"><p class="eyebrow">Settings</p><h2>Farm profile</h2><div class="invite-role"><span>Farm name</span><strong>${esc(state.farmName||"Farm")}</strong></div><div class="invite-role"><span>Cows are numbered by</span><strong>${capital(idWord())}</strong></div><p class="muted">Only a farm admin can change these.</p><div class="modal-actions"><button type="button" class="soft" id="cancelFarm">Close</button></div></div>`,()=>{document.getElementById("cancelFarm").onclick=closeModal});
+    openModal($T`<div class="modal-card"><p class="eyebrow">Settings</p><h2>Farm profile</h2><div class="invite-role"><span>Farm name</span><strong>${esc(state.farmName||$t("Farm"))}</strong></div><div class="invite-role"><span>Cows are numbered by</span><strong>${capital(idWord())}</strong></div><p class="muted">Only a farm admin can change these.</p><div class="modal-actions"><button type="button" class="soft" id="cancelFarm">Close</button></div></div>`,()=>{document.getElementById("cancelFarm").onclick=closeModal});
     return;
   }
-  openModal(`<form class="modal-card" id="farmProfileForm"><p class="eyebrow">Settings</p><h2>Farm profile</h2><div class="stack"><label><span>Farm name</span><input id="farmNameInput" maxlength="100" required value="${attr(state.farmName||"")}"></label>${idChoiceHtml(idWord())}</div><div class="modal-actions"><button type="button" class="soft" id="cancelFarm">Cancel</button><button type="submit" class="primary" id="saveFarm">Save</button></div></form>`,()=>{
+  openModal($T`<form class="modal-card" id="farmProfileForm"><p class="eyebrow">Settings</p><h2>Farm profile</h2><div class="stack"><label><span>Farm name</span><input id="farmNameInput" maxlength="100" required value="${attr(state.farmName||"")}"></label>${idChoiceHtml(isTagFarm()?"tag":"brand")}</div><div class="modal-actions"><button type="button" class="soft" id="cancelFarm">Cancel</button><button type="submit" class="primary" id="saveFarm">Save</button></div></form>`,()=>{
     document.getElementById("cancelFarm").onclick=closeModal;
     document.getElementById("farmProfileForm").onsubmit=async event=>{
       event.preventDefault();
-      const btn=document.getElementById("saveFarm");btn.disabled=true;btn.textContent="Saving…";
+      const btn=document.getElementById("saveFarm");btn.disabled=true;btn.textContent=$t("Saving…");
       try{
         const response=await apiFetch("/api/farm",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:document.getElementById("farmNameInput").value.trim(),id_label:chosenIdLabel()})});
         const data=await response.json().catch(()=>({}));
-        if(!response.ok||!data.ok)throw new Error(data.error||"Please try again.");
+        if(!response.ok||!data.ok)throw new Error(data.error||$t("Please try again."));
         state.farmName=data.farm.name;state.idLabel=data.farm.id_label;
         saveState();closeModal();render();
-      }catch(err){alert(`Could not save the farm profile. ${err.message}`);btn.disabled=false;btn.textContent="Save"}
+      }catch(err){alert($T`Could not save the farm profile. ${$t(err.message)}`);btn.disabled=false;btn.textContent=$t("Save")}
     };
   });
 }
-function showCowMenu(cow){openModal(`<div class="modal-card"><p class="eyebrow">Cow ${esc(cow.brand)}</p><h2>Options</h2><div class="menu-list" style="margin-top:14px"><button class="soft" id="addCowToList">Add to list</button><button class="soft" id="editCow">Edit ${idNumber()}</button><button class="danger" id="deleteCow">Delete cow</button><button class="soft" id="closeCowMenu">Cancel</button></div></div>`,()=>{
+function showCowMenu(cow){openModal($T`<div class="modal-card"><p class="eyebrow">Cow ${esc(cow.brand)}</p><h2>Options</h2><div class="menu-list" style="margin-top:14px"><button class="soft" id="addCowToList">Add to list</button><button class="soft" id="editCow">Edit ${idNumber()}</button><button class="danger" id="deleteCow">Delete cow</button><button class="soft" id="closeCowMenu">Cancel</button></div></div>`,()=>{
   document.getElementById("closeCowMenu").onclick=closeModal;
   document.getElementById("addCowToList").onclick=()=>showAddToListModal(cow);
   document.getElementById("editCow").onclick=()=>showEditCowModal(cow);
   document.getElementById("deleteCow").onclick=async()=>{
-    if(!confirm(`Delete cow ${cow.brand} and all calf records?`))return;
+    if(!confirm($T`Delete cow ${cow.brand} and all calf records?`))return;
     const btn=document.getElementById("deleteCow");
     btn.disabled=true;
-    btn.textContent="Deleting…";
+    btn.textContent=$t("Deleting…");
     try{
       const response=await apiFetch(`/api/cows/${encodeURIComponent(cow.id)}`,{method:"DELETE"});
       const data=await response.json();
-      if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not delete cow");
+      if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not delete cow"));
       state.cows=state.cows.filter(c=>c.id!==cow.id);
       saveState();
       closeModal();
       view.page="cattle";
       render();
     }catch(err){
-      alert(`Could not delete cow. ${err.message}`);
+      alert($T`Could not delete cow. ${$t(err.message)}`);
       btn.disabled=false;
-      btn.textContent="Delete cow";
+      btn.textContent=$t("Delete cow");
     }
   };
 })}
-function showEditCowModal(cow){openModal(`<form class="modal-card" id="editCowForm"><p class="eyebrow">Cow ${esc(cow.brand)}</p><h2>Edit cow</h2><div class="stack"><label><span>${capital(idNumber())}</span><input id="editBrand" required maxlength="30" ${idKeyboard()} value="${attr(cow.brand)}"></label><label><span>Owner</span><input id="editOwner" maxlength="80" placeholder="Optional" value="${attr(cow.owner||"")}"></label></div><div class="modal-actions"><button type="button" class="soft" id="cancelEditCow">Cancel</button><button type="submit" class="primary" id="saveEditCow">Save</button></div></form>`,()=>{
+function showEditCowModal(cow){openModal($T`<form class="modal-card" id="editCowForm"><p class="eyebrow">Cow ${esc(cow.brand)}</p><h2>Edit cow</h2><div class="stack"><label><span>${capital(idNumber())}</span><input id="editBrand" required maxlength="30" ${idKeyboard()} value="${attr(cow.brand)}"></label><label><span>Owner</span><input id="editOwner" maxlength="80" placeholder="Optional" value="${attr(cow.owner||"")}"></label></div><div class="modal-actions"><button type="button" class="soft" id="cancelEditCow">Cancel</button><button type="submit" class="primary" id="saveEditCow">Save</button></div></form>`,()=>{
   document.getElementById("cancelEditCow").onclick=closeModal;
   document.getElementById("editCowForm").onsubmit=async e=>{
     e.preventDefault();
@@ -3554,21 +3570,21 @@ function showEditCowModal(cow){openModal(`<form class="modal-card" id="editCowFo
     const ownerName=document.getElementById("editOwner").value.trim();
     const btn=document.getElementById("saveEditCow");
     if(!brand)return;
-    if(state.cows.some(c=>c.id!==cow.id&&c.brand.toLowerCase()===brand.toLowerCase())){alert(`That ${idNumber()} already exists.`);return}
-    btn.disabled=true;btn.textContent="Saving…";
+    if(state.cows.some(c=>c.id!==cow.id&&c.brand.toLowerCase()===brand.toLowerCase())){alert($T`That ${idNumber()} already exists.`);return}
+    btn.disabled=true;btn.textContent=$t("Saving…");
     try{
       const owner=await ensureOwnerByName(ownerName);
       const response=await apiFetch(`/api/cows/${encodeURIComponent(cow.id)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({brand_number:brand,owner_id:owner?.id||null})});
       const data=await response.json();
-      if(!response.ok||!data.ok)throw new Error(data.error||data.message||"Could not update cow");
+      if(!response.ok||!data.ok)throw new Error(data.error||data.message||$t("Could not update cow"));
       cow.brand=String(data.cow.brand_number);cow.ownerId=data.cow.owner_id||null;cow.owner=owner?.name||"";cow.updatedAt=data.cow.updated_at||null;
       saveState();closeModal();render();
-    }catch(err){alert(`Could not update cow. ${err.message}`);btn.disabled=false;btn.textContent="Save"}
+    }catch(err){alert($T`Could not update cow. ${$t(err.message)}`);btn.disabled=false;btn.textContent=$t("Save")}
   };
 })}
 setupAutoSync();
 try{bootstrapAuth()}catch(err){
   console.error(err);
   const a=document.getElementById("app");
-  if(a)a.innerHTML='<main class="screen"><section class="auth-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Cattle Records</p><h2>App could not start</h2><p class="muted">Please refresh the page. If this message remains, send a screenshot.</p></section></main>';
+  if(a)a.innerHTML=$t('<main class="screen"><section class="auth-card"><img class="auth-logo" src="icon-192.png" alt="" width="64" height="64"><p class="eyebrow">Cattle Records</p><h2>App could not start</h2><p class="muted">Please refresh the page. If this message remains, send a screenshot.</p></section></main>');
 }
