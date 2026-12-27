@@ -1,0 +1,21 @@
+/* Privacy, terms and delete-account pages */
+*{box-sizing:border-box}
+body{margin:0;background:#f3ebdd;color:#26332b;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:24px 20px 56px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+header img{width:52px;height:52px;border-radius:13px}
+header a{color:#1f4430;font-weight:800;text-decoration:none}
+h1{margin:0 0 4px;font:700 2rem/1.15 "Noto Serif",Georgia,serif;color:#1f4430}
+h2{margin:28px 0 6px;font-size:1.1rem;color:#1f4430}
+p{margin:0 0 12px}ul{margin:0 0 12px;padding-left:22px}li{margin:5px 0}
+a{color:#2f5d45}
+.updated{color:#6d6656;font-size:.9rem}
+form{display:grid;gap:14px;margin-top:24px;padding:20px;border:1px solid #d9cdb8;border-radius:20px;background:#fffaf2}
+label{display:grid;gap:6px;font-weight:650;font-size:.92rem}
+input{font:inherit;padding:12px 14px;border:1px solid #cfc3ad;border-radius:13px;background:#fff;color:inherit}
+.check{display:flex;align-items:flex-start;gap:10px;font-weight:500}
+.check input{width:20px;height:20px;margin:2px 0 0;flex:0 0 auto}
+button{font:inherit;font-weight:700;min-height:48px;border:0;border-radius:13px;background:#9e453b;color:#fff;cursor:pointer}
+button:disabled{opacity:.6}
+#result{margin:0;font-weight:650}
+.error{color:#9e453b}.done{color:#285d3e}

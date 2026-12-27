@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#1f4430" />
+  <title>Delete your account - Cattle Records</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="stylesheet" href="legal.css" />
+</head>
+<body>
+<main>
+  <header><img src="icon-192.png" alt="" /><a href="./">Cattle Records</a></header>
+  <h1>Delete your account</h1>
+  <p>You can delete your Cattle Records account here, or in the app under <strong>Menu &rarr; Privacy &amp; account &rarr; Delete account</strong>.</p>
+
+  <h2>What gets deleted</h2>
+  <ul>
+    <li>Your login: name, email address and password</li>
+    <li>Your chat messages, photos and notification settings</li>
+    <li>Your name on the records you entered. The farm keeps the cattle records themselves for its other members.</li>
+    <li>If you are the only person on your farm, the farm and all its records</li>
+  </ul>
+  <p>This happens right away and can't be undone. If you are the only admin, another member becomes admin.</p>
+
+  <form id="deleteForm">
+    <label>Email<input id="email" type="email" autocomplete="email" required /></label>
+    <label>Password<input id="password" type="password" autocomplete="current-password" required /></label>
+    <label class="check"><input type="checkbox" required /><span>I understand that this can't be undone.</span></label>
+    <button id="submit" type="submit">Delete my account</button>
+    <p id="result" role="status"></p>
+  </form>
+  <p style="margin-top:16px">Forgot your password? <a href="./">Open the app</a> and choose "Forgot password?". If you can't sign in, write to <span class="contact"></span> from the email address on your account.</p>
+</main>
+<script src="legal.js"></script>
+<script type="module">
+  import { createAuthClient } from "https://esm.sh/@neondatabase/auth@0.5.0-beta?bundle";
+  const API_BASE="https://cattle-records-api.greenbridge.workers.dev";
+  const auth=createAuthClient("https://ep-lively-breeze-acpy4xfq.neonauth.sa-east-1.aws.neon.tech/neondb/auth");
+  const form=document.getElementById("deleteForm"),button=document.getElementById("submit"),result=document.getElementById("result");
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    button.disabled=true;button.textContent="Deleting…";result.textContent="";
+    try{
+      const signIn=await auth.signIn.email({email:document.getElementById("email").value.trim(),password:document.getElementById("password").value});
+      if(signIn?.error)throw new Error(signIn.error.message||"Email or password was not accepted.");
+      const token=(await auth.getSession())?.data?.session?.token;
+      if(!token)throw new Error("Could not check your password. Please try again.");
+      const response=await fetch(`${API_BASE}/account-delete`,{method:"POST",headers:{Authorization:`Bearer ${token}`}});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok||!data.ok)throw new Error("Nothing was deleted. Please try again.");
+      try{localStorage.removeItem("cattleRecordsDeviceLogin");localStorage.removeItem("cattleRecordsPrototypeV2");localStorage.removeItem("cattleRecordsTerms");await auth.signOut()}catch{}
+      [...form.children].forEach(el=>{if(el!==result)el.remove()});
+      result.className="done";result.textContent="Your account has been deleted.";
+    }catch(err){
+      result.className="error";result.textContent=err.message||"Could not delete the account.";
+      button.disabled=false;button.textContent="Delete my account";
+    }
+  };
+</script>
+</body>
+</html>

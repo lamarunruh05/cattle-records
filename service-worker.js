@@ -1,9 +1,9 @@
-const CACHE_NAME="cattle-records-shell-v75";
+const CACHE_NAME="cattle-records-shell-v76";
 const SHELL=[
   "./index.html",
-  "./styles.css?v=75",
-  "./app.js?v=75",
-  "./manifest.webmanifest?v=55",
+  "./styles.css?v=76",
+  "./app.js?v=76",
+  "./manifest.webmanifest?v=76",
   "./ranch-scene.jpg",
   "./icon-192.png",
   "./icon-512.png",
@@ -57,7 +57,11 @@ self.addEventListener("fetch",event=>{
 
   // Only page navigations may fall back to index.html.
   // Never return HTML for a JavaScript/CSS request.
-  if(request.mode==="navigate"){
+  // The privacy, terms and delete-account pages are separate pages, so they
+  // must never be saved as the app's own start page.
+  const scopePath=new URL(self.registration.scope).pathname;
+  const isAppPage=url.pathname===scopePath||url.pathname===scopePath+"index.html";
+  if(request.mode==="navigate"&&isAppPage){
     event.respondWith(
       fetch(request)
         .then(response=>{
@@ -97,7 +101,7 @@ self.addEventListener("push",event=>{
     tag:data.tag||"farm-chat",
     icon:"./icon-192.png",
     badge:"./icon-192.png",
-    data:data.data||{url:"/cattle-records/?open=chat"},
+    data:data.data||{url:"./?open=chat"},
     renotify:true
   };
   event.waitUntil(self.registration.showNotification(title,options));
@@ -105,7 +109,7 @@ self.addEventListener("push",event=>{
 
 self.addEventListener("notificationclick",event=>{
   event.notification.close();
-  const target=event.notification?.data?.url||"/cattle-records/?open=chat";
+  const target=event.notification?.data?.url||"./?open=chat";
   event.waitUntil((async()=>{
     const windows=await clients.matchAll({type:"window",includeUncontrolled:true});
     for(const client of windows){

@@ -1,7 +1,10 @@
 {
+  "id": "./",
   "name": "Cattle Records",
-  "short_name": "Cattle",
-  "description": "Shared cattle and calf records for the farm.",
+  "short_name": "Cattle Records",
+  "lang": "en",
+  "dir": "ltr",
+  "description": "Shared cattle and calving records for the whole farm: brands or tags, calves, lists, pasture notes and farm chat.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -33,5 +36,9 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "categories": [
+    "business",
+    "productivity"
   ]
 }

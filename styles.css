@@ -237,7 +237,7 @@ body.cow-layout #app{
 
 /* V9 batch calf entry */
 .batch-calves-modal{
-  width:min(700px,calc(100vw - 20px));
+  width:100%;
   max-height:88dvh;
   display:flex;
   flex-direction:column;
@@ -316,7 +316,7 @@ body.cow-layout #app{
 
 /* V10 combined Add menu */
 .add-menu-modal{
-  width:min(520px,calc(100vw - 28px));
+  width:100%;
 }
 .add-choice-grid{
   display:grid;
@@ -1793,3 +1793,36 @@ button:active{transform:scale(.98)}
 .chat-photo-preview{margin:0 0 8px}
 @keyframes chatPulse{50%{opacity:.45}}
 @media(max-width:420px){.chat-header{margin:0 -14px 0;padding-inline:10px}.message-bubble{max-width:80%}}
+
+/* ===== V76 — sign-up, farm setup, privacy and reports ===== */
+.batch-date-row{margin:14px 0}
+.id-choices{border:0;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.id-choices legend{padding:0;margin-bottom:7px;font-size:.82rem;font-weight:650;color:var(--muted)}
+.id-choice{position:relative;display:block;cursor:pointer}
+.id-choice input{position:absolute;opacity:0;width:1px;height:1px}
+.id-choice .id-choice-copy{display:block;height:100%;margin:0;padding:13px 14px;border:2px solid var(--line);border-radius:15px;background:#fff}
+.id-choice strong{display:block;color:var(--text);font-size:1rem}
+.id-choice small{display:block;margin-top:3px;color:var(--muted);font-weight:500;line-height:1.3}
+.id-choice input:checked+.id-choice-copy{border-color:var(--accent);background:var(--accent-soft)}
+.id-choice input:focus-visible+.id-choice-copy{box-shadow:0 0 0 3px rgba(51,93,69,.3)}
+.terms-check{display:flex;align-items:flex-start;gap:10px}
+.terms-check input{width:20px;height:20px;margin:1px 0 0;padding:0;flex:0 0 auto;accent-color:var(--accent)}
+.terms-check span{margin:0;font-weight:500;line-height:1.4}
+.terms-check a,.legal-links a,.chat-terms a{color:var(--accent);font-weight:700}
+.legal-links{margin:14px 0 0;text-align:center;font-size:.82rem;color:var(--muted)}
+.auth-card>.auth-link{display:block;margin:6px auto 0}
+.invite-paste{margin-top:16px;text-align:center;color:var(--accent);font-weight:700}
+.invite-paste summary{cursor:pointer;padding:8px}
+.invite-paste .stack{margin-top:8px}
+.menu-link{display:flex;align-items:center;text-decoration:none}
+.account-email{margin:0 0 12px;font-size:.85rem}
+.blocked-list{display:grid;gap:8px}
+.blocked-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.report-card{padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+.report-card p{margin:6px 0}
+.report-actions{display:flex;gap:8px;margin-top:10px}
+.report-actions button{min-height:40px;padding:8px 13px}
+.chat-terms{text-align:center}
+.chat-terms p{margin:0 0 10px;font-size:.84rem;line-height:1.45;color:var(--muted)}
+.chat-composer[hidden]{display:none}
+.activity-icon svg{width:23px;height:23px;fill:none;stroke:var(--green);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
